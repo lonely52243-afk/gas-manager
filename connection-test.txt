@@ -1,0 +1,2 @@
+GAS Manager GitHub connection test.
+No credentials or Apps Script source are stored here.
