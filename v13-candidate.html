@@ -1,0 +1,1246 @@
+<!doctype html>
+<!-- GAS Manager V1.1 -->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GAS Manager</title>
+<style>
+*{box-sizing:border-box}
+body{font:15px/1.45 system-ui,-apple-system,sans-serif;background:#eef2f6;color:#182d43;margin:0;-webkit-text-size-adjust:100%}
+header#top{position:sticky;top:0;z-index:5;background:#183c60;color:#fff;padding:8px 12px 0}
+.brand{display:flex;align-items:baseline;gap:8px}
+.brand b{font-size:18px}
+.ver{font-size:12px;opacity:.75}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 6px}
+.chip{font-size:12px;background:rgba(255,255,255,.16);border-radius:10px;padding:2px 8px;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+nav#tabs{display:grid;grid-template-columns:1fr 1fr 1fr 1.9fr 1fr 1fr;gap:2px}
+nav#tabs button{width:auto;margin:0;padding:9px 0;min-height:40px;border:0;border-radius:8px 8px 0 0;background:transparent;color:#cfe0f0;font-size:13px;position:relative;white-space:nowrap}
+nav#tabs button.on{background:#eef2f6;color:#183c60;font-weight:700}
+.badge{position:absolute;top:1px;right:3px;min-width:16px;padding:0 4px;border-radius:8px;background:#d98a00;color:#fff;font-size:11px;line-height:16px;text-align:center}
+main{max-width:680px;margin:auto;padding:10px 12px 40px}
+.card{background:#fff;border-radius:12px;padding:12px;margin:10px 0;border:1px solid #dbe4ec}
+.card.warn{border-color:#d98a00;background:#fff8e8}
+.guide{border-left:5px solid #183c60;background:#f3f8fd}.guide.ok{border-left-color:#11803f;background:#f0faf3}.guide.err{border-left-color:#b3261e;background:#fff3f1}.guide.warn2{border-left-color:#d98a00;background:#fff8e8}
+.guide small{display:block;margin:0 0 2px;color:#526477}.guide b{display:block;font-size:16px;line-height:1.4}
+.steps{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}.steps span{font-size:13px;line-height:1.2;padding:5px 9px;border-radius:14px;background:#eceff3;color:#8794a1;white-space:nowrap}
+.steps span.done{background:#e1f4e7;color:#11693a}.steps span.now{background:#183c60;color:#fff;font-weight:600}.steps span.err{background:#b3261e;color:#fff;font-weight:600}
+.stepscard{padding:10px 12px}.stepscard>b{font-size:14px}
+.why{display:block;color:#8a5a00;font-size:13px;line-height:1.35;margin:-2px 0 6px}
+#testCard>b,#liveCard>b{display:block;margin-bottom:2px}
+label{display:block;font-size:13px;color:#526477}
+input,select,textarea,button{width:100%;font:inherit;padding:10px;margin:6px 0;border:1px solid #bccbd8;border-radius:9px;background:#fff;color:#182d43}
+button{background:#183c60;color:#fff;min-height:44px;border-color:#183c60}
+button.sec{background:#e4ebf2;color:#183c60;border-color:#c5d3e0}
+button.danger{background:#a93226;border-color:#a93226}
+button:disabled{opacity:.45}
+input[type=checkbox]{width:auto;margin:0 8px 0 0;vertical-align:middle}
+label.chk{display:flex;align-items:flex-start;gap:4px;font-size:14px;color:#182d43;margin:8px 0}
+textarea{height:180px;font:12px/16px ui-monospace,Menlo,monospace;white-space:pre;overflow:auto}
+textarea#source{height:260px}
+small,.sm{color:#526477;font-size:12.5px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0;font:13px/1.4 system-ui,sans-serif}
+h2{font-size:16px;margin:2px 0 6px}
+details{margin:8px 0}
+summary{cursor:pointer;color:#183c60;font-weight:600;padding:6px 0}
+.row{display:flex;gap:8px}
+.row>*{flex:1;min-width:0}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stats div{background:#f4f7fa;border-radius:8px;padding:6px 8px;min-width:0}
+.stats small{display:block}
+.stats b{font-size:14px;overflow-wrap:anywhere}
+.flist{max-height:240px;overflow:auto;border:1px solid #dbe4ec;border-radius:8px}
+button.frow{background:#fff;color:#182d43;text-align:left;border:0;border-bottom:1px solid #e6edf3;border-radius:0;margin:0;padding:8px 10px;min-height:0}
+button.frow.on{background:#e4effa}
+button.frow small{display:block}
+.ecard{border:1px solid #bccbd8;border-radius:10px;padding:10px;margin:10px 0;background:#fff}
+.ecard.bad{border-color:#a93226;background:#fdf3f2}
+.ecard.update{border-color:#2f6fa8}
+.ecard.new{border-color:#2e7d4f}
+.ecard.same,.ecard.skip{opacity:.8}
+.ecard.pending{border-color:#d98a00;background:#fffaf0}
+.eh{display:flex;gap:8px;align-items:flex-start;justify-content:space-between}
+.eh b{overflow-wrap:anywhere}
+.tag{flex:none;font-size:12px;border-radius:8px;padding:1px 8px;background:#e4ebf2;color:#183c60}
+.tag.update{background:#dcebf8}.tag.new{background:#dcf1e3;color:#14532d}.tag.bad{background:#f8d9d5;color:#8a1f17}.tag.pending{background:#fbe8c4;color:#7a4b00}
+.st{display:block;margin-top:2px;font-size:13px}
+.ecard.bad .st{color:#a93226}
+.ecard.pending .st{color:#7a4b00}
+.btns{display:flex;gap:6px}
+.btns button{min-height:38px;padding:6px;font-size:14px}
+.diff{border:1px solid #bccbd8;border-radius:8px;overflow:auto;max-height:60vh;background:#fff;margin:6px 0;font:12px/16px ui-monospace,Menlo,monospace}
+.dl{white-space:pre;padding:0 6px;min-width:100%;width:max-content}
+.dl.add{background:#e3f4e8;color:#14532d}
+.dl.del{background:#fde8e6;color:#8a1f17}
+.dl.ctx{color:#44556a}
+.dl.sep{background:#eef2f6;color:#7a8a9a;text-align:center}
+.dhead{display:flex;gap:6px;align-items:center;font-size:12.5px}
+.dhead button{width:auto;min-height:32px;padding:4px 10px;margin:2px 0;font-size:13px}
+</style>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+<header id="top">
+  <div class="brand"><b>GAS Manager</b><span class="ver">V<span id="ver"></span></span></div>
+  <div class="chips"><span class="chip" id="chipProj">未載入程式</span><span class="chip" id="chipAuth">未連接</span></div>
+  <nav id="tabs">
+    <button data-tab="ov" class="on">首頁</button>
+    <button data-tab="files">程式</button>
+    <button data-tab="pend">更新<span id="pendBadge" class="badge" hidden></span></button>
+    <button data-tab="ver">版本與發布</button>
+    <button data-tab="bak">備份</button>
+    <button data-tab="set">設定</button>
+  </nav>
+</header>
+<main>
+
+<section id="p-ov" class="panel">
+  <div class="card guide" id="homeGuide"><small>下一步</small><b id="homeNext">請先連接 Google。</b></div>
+  <div class="card">
+    <label>專案<select id="projects"><option value="">選擇專案</option></select></label>
+    <label>Apps Script 專案 ID<input id="sid" placeholder="貼上 Script ID" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <div class="row"><button id="login">連接 Google（唯讀）</button><button id="read" disabled>載入程式</button></div>
+    <small class="why" id="why_read" hidden></small>
+    <small id="stNote"></small>
+    <details><summary>專案清單設定</summary>
+      <label>專案名稱<input id="pname" placeholder="例如：五吉"></label>
+      <div class="row"><button id="saveProject" class="sec">儲存專案設定</button><button id="removeProject" class="sec">移除專案設定</button></div>
+      <button id="logout" class="sec" disabled>中斷連接</button>
+    </details>
+  </div>
+  <div class="card stats">
+    <div><small>專案名稱</small><b id="stName">—</b></div>
+    <div><small>專案 ID</small><b id="stId">—</b></div>
+    <div><small>Google 連線</small><b id="stAuth">未連接</b></div>
+    <div><small>程式檔案</small><b id="stFiles">—</b></div>
+    <div><small>更新項目</small><b id="stPend">0</b></div>
+    <div><small>最近載入</small><b id="stRead">—</b></div>
+  </div>
+  <div class="card">
+    <div class="row"><button id="goImport" class="sec">匯入檔案</button><button id="goPaste" class="sec">貼上程式碼</button></div>
+    <button id="backup" class="sec" disabled>下載完整備份</button>
+    <small class="why" id="why_backup" hidden></small>
+    <small>最近操作結果</small>
+    <pre id="status" role="status">尚未連線</pre>
+  </div>
+</section>
+
+<section id="p-files" class="panel" hidden>
+  <div class="card">
+    <input id="fileFilter" placeholder="搜尋檔名" autocomplete="off">
+    <div id="fileList" class="flist"><small style="padding:8px;display:block">請先載入程式</small></div>
+  </div>
+  <div class="card">
+    <div id="fileInfo" class="sm">尚未選擇檔案</div>
+    <textarea id="source" readonly wrap="off" placeholder="程式內容僅在本機顯示"></textarea>
+    <div class="row"><button id="copyCode" class="sec">複製此檔</button><button id="dlFile" class="sec">下載此檔</button></div>
+    <div class="row"><input id="searchCode" placeholder="搜尋此檔文字" autocomplete="off"><button id="findCode" class="sec">下一處</button></div>
+  </div>
+  <div class="card">
+    <div class="row"><input id="searchAll" placeholder="全專案內容關鍵字" autocomplete="off"><button id="searchAllBtn" class="sec">搜尋</button></div>
+    <div id="searchRes"></div>
+  </div>
+</section>
+
+<section id="p-pend" class="panel" hidden>
+  <div class="card stepscard" id="stepsUpd"></div>
+  <div class="card">
+    <div class="row"><button id="importBtn" class="sec" disabled>匯入檔案</button><button id="pasteToggle" class="sec" disabled>貼上程式碼</button></div>
+    <input id="importFiles" type="file" multiple hidden>
+    <small class="why" id="why_import" hidden></small>
+    <small>可一次選多個檔案（.gs .html .json，可加 .txt）。檔名尾端的版本號只用來建議對應，不會自動決定覆蓋哪個檔。</small>
+    <div id="pasteBox" hidden>
+      <label>目標<select id="pasteTarget"></select></label>
+      <div id="pasteNewRow" class="row" hidden><input id="pasteName" placeholder="新檔名（不含副檔名）" autocomplete="off" autocapitalize="off" spellcheck="false"><select id="pasteType"><option value="SERVER_JS">.gs 程式</option><option value="HTML">.html 頁面</option></select></div>
+      <textarea id="pasteText" placeholder="貼上完整程式碼" wrap="off"></textarea>
+      <small id="pasteCount">0 字元／0 行</small>
+      <button id="pasteAdd" disabled>加入更新清單</button>
+      <small class="why" id="why_pasteAdd" hidden></small>
+    </div>
+  </div>
+  <div class="card" id="draftBar">
+    <small id="draftInfo">草稿：未啟用</small>
+    <div class="row"><button id="draftRestore" class="sec" disabled>恢復草稿</button><button id="draftClear" class="sec" disabled>清除草稿</button></div>
+  </div>
+  <div class="card" id="restoreBanner" hidden>
+    <b id="restoreTitle">還原預覽</b>
+    <small>還原預覽進行中，一般更新清單暫停套用。</small>
+    <div id="restoreList"></div>
+    <button id="cancelRestore" class="sec">取消還原預覽</button>
+  </div>
+  <div class="card" id="sumBox">
+    <h2>更新摘要</h2>
+    <pre id="sumText">尚未載入程式</pre>
+    <button id="goWrite" class="sec">前往更新 ↓</button>
+  </div>
+  <div id="pendList"></div>
+  <div class="card" id="editBox" hidden>
+    <b id="editName"></b>
+    <textarea id="editText" wrap="off"></textarea>
+    <small id="editCount"></small>
+    <div class="row"><button id="editSave">儲存修改</button><button id="editCancel" class="sec">取消</button></div>
+  </div>
+  <div class="card" id="writeBox">
+    <h2>存入 Google</h2>
+    <button id="prepare" disabled>① 檢查更新</button>
+    <small class="why" id="why_prepare" hidden></small>
+    <button id="recover" class="sec" disabled>② 備份舊程式</button>
+    <small class="why" id="why_recover" hidden></small>
+    <label class="chk"><input type="checkbox" id="backupOk" disabled><span>我已在手機「檔案」App 確認備份檔存在</span></label>
+    <details><summary>進階：選備份檔驗證內容</summary><input id="verifyBackup" type="file" disabled></details>
+    <button id="write" class="danger" disabled>③ 確認更新</button>
+    <small class="why" id="why_write" hidden></small>
+    <pre id="writeStatus" role="status">尚未準備</pre>
+    <small>⚠ 更新只會改程式內容，不會儲存版本，也不會發布。但部分排程（觸發條件）會直接使用最新程式，<b>更新後可能立即生效</b>。</small>
+    <button id="candidate" class="sec" disabled>下載更新後完整檔（JSON）</button>
+    </div>
+</section>
+
+<section id="p-ver" class="panel" hidden>
+  <div class="card warn"><small><b>三個動作互相獨立：</b><br>
+  <b>① 更新程式</b>：把修改好的程式存入 Google（在「更新」分頁）。部分排程可能在更新後立即生效。<br>
+  <b>② 儲存版本</b>：保存目前程式的歷史快照，不影響使用者。<br>
+  <b>③ 發布版本</b>：切換既有部署所使用的版本，可能立即影響使用者。<br>
+  本工具不會自動發布，也不會建立新的部署。</small></div>
+  <div class="card stepscard" id="stepsVer"></div>
+  <div class="card">
+    <button id="listV">連接並查詢版本</button>
+    <small class="why" id="why_list" hidden></small>
+    <label>歷史版本<select id="versionPick"></select></label>
+    <div class="row"><button id="viewV" class="sec">查看歷史版本</button><button id="versionRestore" class="sec">預覽還原內容</button></div>
+    <small class="why" id="why_view" hidden></small>
+  </div>
+  <div class="card">
+    <b>② 儲存版本</b>
+    <small>保存目前程式的快照，之後可還原。不會發布。</small>
+    <button id="newV" class="sec">儲存目前版本</button>
+    <small class="why" id="why_new" hidden></small>
+  </div>
+  <div class="card">
+    <b>③ 發布版本</b>
+    <small>讓既有部署改用上面所選的歷史版本。使用該部署的人可能立即受影響。</small>
+    <label>既有部署<select id="deploymentPick"></select></label>
+    <details><summary>部署詳細資訊</summary><small id="depDetail">尚未選擇</small></details>
+    <button id="deployV" class="danger">發布所選版本</button>
+    <small class="why" id="why_deploy" hidden></small>
+    <pre id="vstatus">尚未查詢</pre>
+  </div>
+  <div class="card" id="vViewBox" hidden>
+    <b id="vViewTitle"></b>
+    <select id="vFiles"></select>
+    <div id="vDiff"></div>
+  </div>
+</section>
+
+<section id="p-bak" class="panel" hidden>
+  <div class="card stepscard" id="stepsBak"></div>
+  <div class="card warn"><small><b>這是「原始碼備份」。</b>只含 Apps Script 程式檔案，<b>不含</b>試算表資料、指令碼屬性、觸發條件、API 金鑰與部署設定。這些需另外自行備份。</small></div>
+  <div class="card">
+    <button id="backup2" disabled>下載完整專案備份 JSON</button>
+    <small>備份含專案名稱、專案 ID、時間、檔案數量、格式版本與內容校驗碼。</small>
+  </div>
+  <div class="card">
+    <h2>還原</h2>
+    <input id="restoreFile" type="file" accept=".json,application/json" disabled>
+    <button id="restorePreview" class="sec" disabled>預覽完整還原</button>
+    <small class="why" id="why_restore" hidden></small>
+    <pre id="restoreStatus">請先載入程式，再選擇備份檔。</pre>
+    <small>預覽會列出將新增、覆蓋、刪除的檔案；正式還原前會再備份目前版本，並要求輸入專案 ID 確認，還原後重新讀取驗證。</small>
+  </div>
+</section>
+
+<section id="p-set" class="panel" hidden>
+  <div class="card">
+    <label>OAuth 用戶端 ID（Google 連接用）<input id="cid" placeholder="貼上 OAuth Client ID" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+  </div>
+  <div class="card">
+    <label class="chk"><input type="checkbox" id="draftOn"><span>啟用更新草稿保存</span></label>
+    <small>啟用後，更新內容會依專案分開存在這支手機的瀏覽器裡。原始碼可能含敏感資訊；不會保存授權憑證。</small>
+    <button id="draftClearAll" class="sec">清除所有專案的草稿</button>
+  </div>
+  <div class="card" id="testCard">
+    <b>本機自動驗收</b>
+    <small>只測試本機功能與臨時資料，不碰真實草稿、正式專案，也不連 Google。通過不代表 Google 實際寫入已驗收。</small>
+    <button id="testRun">開始自動驗收</button>
+    <pre id="testReport">尚未測試</pre>
+    <button id="testCopy" class="sec" disabled>複製驗收報告</button>
+  </div>
+  <div class="card warn" id="liveCard">
+    <b>Google 實際驗收（限全新空白測試專案）</b>
+    <small>僅接受專案名稱為「GAS Manager 測試」、且只有預設空白程式與 manifest 的專案。會暫時新增、修改測試檔，最後還原。不建立版本，不切換部署。不要用於五吉或任何正式專案。步驟：先在「首頁」讀取測試專案（更新清單須是空的）。</small>
+    <button id="liveBtn1" class="sec">① 檢查測試專案並下載原始備份</button>
+    <label class="chk"><input type="checkbox" id="liveSaved"><span>我已在「檔案」App 確認備份存在</span></label>
+    <label class="chk"><input type="checkbox" id="liveConsent"><span>我同意對這個測試專案進行測試寫入</span></label>
+    <button id="liveRun" disabled>② 開始 Google 實際驗收</button>
+    <pre id="liveReport">尚未準備</pre>
+    <button id="liveCopy" class="sec">複製實際驗收報告</button>
+  </div>
+  <div class="card">
+    <details open><summary>使用說明</summary>
+      <small>
+        1. 設定：填 OAuth 用戶端 ID。<br>
+        2. 首頁：選專案 → 連接 Google → 載入程式。<br>
+        3. 更新：匯入 AI 做好的檔案，或貼上程式碼，確認每一筆對應與差異。<br>
+        4. 依序按「① 檢查更新」→「② 備份舊程式」（並確認備份存在）→「③ 確認更新」。<br>
+        5. 要讓使用者用到新程式，另到「版本與發布」：先「儲存目前版本」，再「發布所選版本」。<br>
+        不要把金鑰或密碼放進要給 AI 的程式碼。首次請用測試專案驗收。
+      </small>
+    </details>
+    <button id="copyPrompt" class="sec">複製 AI 更新格式提示詞</button>
+  </div>
+  <div class="card">
+    <b>本機操作紀錄</b>
+    <pre id="history"></pre>
+    <button id="clearHistory" class="sec">清除操作紀錄</button>
+    <small>編輯授權涵蓋帳號可存取的所有 Apps Script 專案，不限目前專案。Google API 沒有交易或衝突保護：寫入前的衝突檢查只能降低風險，無法完全排除。</small>
+  </div>
+</section>
+
+</main>
+<script>
+'use strict';
+const APP_VERSION='1.3';
+const $=id=>document.getElementById(id);
+const SC={ro:'https://www.googleapis.com/auth/script.projects.readonly',rw:'https://www.googleapis.com/auth/script.projects',dro:'https://www.googleapis.com/auth/script.deployments.readonly',drw:'https://www.googleapis.com/auth/script.deployments'};
+const API='https://script.googleapis.com/v1/projects/';
+const TYPE_BY_EXT={gs:'SERVER_JS',js:'SERVER_JS',html:'HTML',json:'JSON'};
+const EXT_BY_TYPE={SERVER_JS:'gs',HTML:'html',JSON:'json'};
+const TYPES=['SERVER_JS','HTML','JSON'];
+const DRAFT_KEY='gasManagerDraftSettingV1';
+let AUTH_WAIT_MS=180000,FETCH_MS=60000,DIFF_MAXD=800,DIFF_CHUNK=300;
+
+/* ---------- state ---------- */
+let token='',data=null,curId='',readAt=null,lastResult='尚無操作';
+let curOp=0,opSeq=0,opTimer=0,epoch=0;
+let entries=[],entrySeq=0,restorePlan=null,planCache=null,editingId=0,curFile='';
+let prepared=null,editToken='',lastBackup=null;
+let versionState=null,vView=null;
+let draftsOn=false,draftInfo=null,draftSession=true,draftMsg='',draftTimer=0;
+
+/* ---------- helpers ---------- */
+function h(tag,props,...kids){const e=document.createElement(tag);for(const k in (props||{})){const v=props[k];if(k==='class')e.className=v;else if(k==='text')e.textContent=v;else if(k==='value')e.value=v;else if(k.startsWith('on'))e[k]=v;else if(v===true)e.setAttribute(k,'');else if(v!==false&&v!=null)e.setAttribute(k,v)}for(const c of kids.flat())if(c!=null)e.append(c.nodeType?c:String(c));return e}
+const norm=s=>String(s).replace(/\r\n/g,'\n');
+const sameText=(a,b)=>norm(a)===norm(b);
+function nLines(s){const t=norm(s);if(!t)return 0;return t.split('\n').length-(t.endsWith('\n')?1:0)}
+const fmtN=n=>Number(n).toLocaleString('en-US');
+function fmtTime(d){if(!d)return '—';const t=new Date(d);if(isNaN(t))return '—';const p=n=>String(n).padStart(2,'0');return t.getFullYear()+'-'+p(t.getMonth()+1)+'-'+p(t.getDate())+' '+p(t.getHours())+':'+p(t.getMinutes())+':'+p(t.getSeconds())}
+function stamp14(){return new Date().toISOString().replace(/[-:T]/g,'').slice(0,14)}
+function canonical(files,n){return JSON.stringify(files.map(f=>({name:f.name,type:f.type,source:n?norm(f.source):f.source})).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0))}
+function cyrb53(str,seed=0){let h1=0xdeadbeef^seed,h2=0x41c6ce57^seed;for(let i=0,ch;i<str.length;i++){ch=str.charCodeAt(i);h1=Math.imul(h1^ch,2654435761);h2=Math.imul(h2^ch,1597334677)}h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);return (4294967296*(2097151&h2)+(h1>>>0)).toString(16)}
+async function sha256(s){const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return Array.from(new Uint8Array(d)).map(x=>x.toString(16).padStart(2,'0')).join('')}
+async function checksumFiles(files){const c=canonical(files,false);if(window.crypto&&crypto.subtle)return{alg:'sha256',value:await sha256(c)};return{alg:'cyrb53',value:cyrb53(c)}}
+function saveBlob(name,text,mime){const url=URL.createObjectURL(new Blob([text],{type:mime||'text/plain'}));const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),600000)}
+const projName=()=>{const p=prefs.projects.find(x=>x.id===curId);return p?p.name:''};
+
+/* 檔名／版本辨識 */
+function parseName(fn){const m=/\.(gs|js|html|json)(\.txt)?$/i.exec(fn);if(!m)return null;const base=fn.slice(0,m.index);if(!base)return null;const ext=m[1].toLowerCase();return{base,ext,type:TYPE_BY_EXT[ext]}}
+function splitVer(base){const b=base.replace(/\s*\(\d+\)$/,'');const m=/^(.+?)[\s_\-.]+[vV](\d+(?:\.\d+)*)$/.exec(b);return m?{name:m[1],ver:'v'+m[2]}:{name:b,ver:''}}
+function detectVersions(src){const out=[],seen=new Set();const re=/(?:const|let|var)\s+((?:BUILD|VERSION|APP_VERSION)[\w$]*|[\w$]*(?:_VERSION|_BUILD)[\w$]*)\s*=\s*['"`‘“]([^'"`‘’“”\n]{1,40})['"`’”]/g;let m;const s=String(src).slice(0,400000);while((m=re.exec(s))&&out.length<10){if(!seen.has(m[1])){seen.add(m[1]);out.push({k:m[1],v:m[2]})}}return out}
+function verText(oldSrc,newSrc){const nv=detectVersions(newSrc);if(!nv.length)return '未標示版本';const ov=new Map(detectVersions(oldSrc).map(x=>[x.k,x.v]));return nv.map(x=>ov.has(x.k)?(ov.get(x.k)===x.v?x.k+' '+x.v+'（未變）':x.k+' '+ov.get(x.k)+' → '+x.v):x.k+' '+x.v).join('；')}
+
+/* ---------- 設定／紀錄 ---------- */
+let prefs={projects:[],cid:''};
+try{const p=JSON.parse(localStorage.getItem('gasManagerSettingsV2')||'null');if(p&&Array.isArray(p.projects))prefs=p}catch(e){}
+function persist(){try{localStorage.setItem('gasManagerSettingsV2',JSON.stringify(prefs))}catch(e){status('無法儲存本機設定')}}
+function listProjects(){$('projects').replaceChildren(new Option('選擇專案',''));for(const p of prefs.projects)$('projects').add(new Option(p.name,p.id));$('projects').value=$('sid').value.trim()}
+function record(s){try{const a=JSON.parse(localStorage.getItem('gasHistoryV1')||'[]');a.unshift(new Date().toLocaleString()+' '+String(s).slice(0,160));localStorage.setItem('gasHistoryV1',JSON.stringify(a.slice(0,50)));$('history').textContent=a.slice(0,50).join('\n')}catch(e){}}
+function status(s){lastResult=String(s);$('status').textContent=s;record(s);renderOverview()}
+
+/* ---------- 操作鎖與授權 ---------- */
+function beginOp(ms,onTimeout){if(curOp)return 0;const op=++opSeq;curOp=op;ui();if(ms)opTimer=setTimeout(()=>{if(curOp===op){curOp=0;invalidateWrite();ui();if(onTimeout)onTimeout()}},ms);return op}
+function endOp(op){if(op!==curOp)return false;clearTimeout(opTimer);curOp=0;ui();return true}
+function askToken(scope,op,onOk,onFail){
+  try{
+    if(!window.google?.accounts?.oauth2)throw Error('Google 登入尚未載入，請稍後重試');
+    const id=$('cid').value.trim();
+    if(!id.endsWith('.apps.googleusercontent.com'))throw Error('請在「設定」填寫完整 OAuth 用戶端 ID');
+    google.accounts.oauth2.initTokenClient({client_id:id,scope,include_granted_scopes:false,
+      callback:r=>{if(op!==curOp)return;clearTimeout(opTimer);if(r.error||!google.accounts.oauth2.hasGrantedAllScopes(r,...scope.split(' '))){onFail(r.error||'未取得必要授權');return}onOk(r.access_token)},
+      error_callback:r=>{if(op!==curOp)return;clearTimeout(opTimer);onFail(r.type||'授權失敗')}}).requestAccessToken({prompt:'consent'});
+  }catch(e){onFail(e.message)}
+}
+async function fetchJ(url,opt){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),FETCH_MS);try{const r=await fetch(url,{...opt,signal:ac.signal,cache:'no-store'});let j={};try{j=await r.json()}catch(e){}if(!r.ok)throw Error(r.status+' '+(j.error?.message||'API 錯誤'));return j}catch(e){if(e.name==='AbortError')throw Error('連線逾時（'+FETCH_MS/1000+' 秒）');if(e instanceof TypeError)throw Error('網路中斷或無法連線');throw e}finally{clearTimeout(t)}}
+function req(id,t,path,method='GET',body){return fetchJ(API+encodeURIComponent(id)+path,{method,headers:{Authorization:'Bearer '+t,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})})}
+async function api(id,t,method='GET',files){const j=await req(id,t,'/content',method,method==='PUT'?{files}:undefined);if(!Array.isArray(j.files))throw Error('回傳格式異常');return j}
+async function pages(id,t,path,key){const out=[];let next='',n=0;do{const j=await req(id,t,path+'?pageSize=50'+(next?'&pageToken='+encodeURIComponent(next):''));out.push(...(j[key]||[]));next=j.nextPageToken||''}while(next&&++n<40);return out}
+
+/* ---------- 專案載入 ---------- */
+const RESTORE_INIT='請先載入程式，再選擇備份檔。';
+function resetPaste(){$('restoreFile').value='';$('restoreStatus').textContent=RESTORE_INIT;$('pasteText').value='';$('pasteName').value='';$('pasteNewRow').hidden=true;pasteTargets();pasteCount()}
+function clear(){clearVersions();data=null;curId='';readAt=null;curFile='';clearPending();resetPaste();liveCtx=null;draftInfo=null;draftSession=true;renderAll()}
+function clearPending(){entries=[];restorePlan=null;editingId=0;planCache=null;$('importFiles').value='';$('editBox').hidden=true;$('editText').value='';invalidateWrite()}
+$('login').onclick=()=>{
+  const op=beginOp(AUTH_WAIT_MS,()=>status('授權逾時，已解除鎖定，請重試'));if(!op)return;
+  askToken(SC.ro,op,t=>{token=t;endOp(op);status('已連接 Google，請按「載入程式」')},m=>{endOp(op);status(m)});
+};
+$('logout').onclick=()=>{if(curOp)return;const t=token;token='';lastBackup=null;clear();status('已清除本機授權');if(t&&window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(t,()=>{})};
+$('read').onclick=async()=>{
+  if(!token)return;const id=$('sid').value.trim();
+  if(!/^[A-Za-z0-9_-]+$/.test(id)){status('請填寫 Script ID，而非完整網址');return}
+  if(curId&&id!==curId&&(entries.length||restorePlan)&&!confirm('切換專案會清除目前的更新清單（若已啟用草稿，草稿仍保留）。確定切換？'))return;
+  const op=beginOp();if(!op)return;
+  try{
+    status('載入中…');
+    const j=await api(id,token);
+    if(op!==curOp)return;
+    if(j.scriptId&&j.scriptId!==id)throw Error('回傳專案 ID 不符');
+    if(id!==curId||!data){clearVersions();clearPending();curFile='';lastBackup=null;resetPaste();liveCtx=null}
+    data={scriptId:id,files:j.files};curId=id;readAt=Date.now();planCache=null;
+    if(entries.length)for(const e of entries)analyze(e);
+    renderAll();refreshDraftInfo();
+    status('載入成功，共 '+j.files.length+' 個檔案');
+  }catch(e){status(e.message)}finally{endOp(op)}
+};
+async function downloadBackup(){
+  if(!data)return;
+  try{const bk=await makeBackup(curId,data.files,projName());saveBlob('gas-backup-'+curId.slice(0,6)+'-'+stamp14()+'.json',JSON.stringify(bk,null,2),'application/json');status('已送出完整備份下載（'+bk.fileCount+' 個檔案）。請確認檔案已存在手機。')}catch(e){status('備份失敗：'+e.message)}
+}
+$('backup').onclick=downloadBackup;$('backup2').onclick=downloadBackup;
+
+/* ---------- 備份格式 ---------- */
+async function makeBackup(id,files,name){
+  const clean=files.map(f=>({name:f.name,type:f.type,source:f.source,...(f.updateTime?{updateTime:f.updateTime}:{})}));
+  const cs=await checksumFiles(clean);
+  return{format:'gas-manager-backup',formatVersion:2,app:'GAS Manager '+APP_VERSION,scope:'source-only',scopeNote:'僅含 Apps Script 原始碼檔案；不含試算表資料、指令碼屬性、觸發條件、API 金鑰與部署設定。',projectName:name||'',scriptId:id,createdAt:new Date().toISOString(),fileCount:clean.length,checksumAlg:cs.alg,checksum:cs.value,files:clean};
+}
+async function validateBackup(j,id){
+  if(!j||typeof j!=='object'||!Array.isArray(j.files)||!j.files.length)throw Error('不是有效的備份檔');
+  if(j.scriptId!==id)throw Error('備份屬於其他專案（'+(j.scriptId||'無專案 ID')+'），不可用於目前專案');
+  const seen=new Set();
+  const files=j.files.map(f=>{if(!f||typeof f.name!=='string'||!f.name||seen.has(f.name)||typeof f.source!=='string'||!TYPES.includes(f.type))throw Error('備份內檔案格式異常或名稱重複');seen.add(f.name);if(f.type==='JSON'){if(f.name!=='appsscript')throw Error('備份含未知 JSON 檔');try{JSON.parse(f.source)}catch(e){throw Error('manifest 不是有效 JSON')}}return{name:f.name,type:f.type,source:f.source}});
+  if(!files.some(f=>f.name==='appsscript'&&f.type==='JSON'))throw Error('備份缺少 manifest');
+  let note='舊版備份格式（無校驗資訊，無法確認內容未被修改）';
+  if(j.formatVersion===undefined&&j.backupFormat!==undefined){
+    // ChatGPT V1.1.x 備份格式：backupFormat=2、sha256（檔案依名稱排序後的 JSON）
+    if(j.backupFormat!==2)throw Error('不支援的備份格式版本');
+    if(j.fileCount!==files.length)throw Error('檔案數量與備份資訊不符');
+    if(!(window.crypto&&crypto.subtle))throw Error('此瀏覽器無法驗證 SHA-256，不能使用此格式備份');
+    const c=JSON.stringify(files.map(f=>({name:f.name,type:f.type,source:norm(f.source)})).sort((a,b)=>a.name.localeCompare(b.name)));
+    if(await sha256(c)!==j.sha256)throw Error('校驗碼不符，備份檔可能已損毀或被修改');
+    note='校驗碼相符（ChatGPT 格式備份）';
+  }else if(j.formatVersion!==undefined){
+    if(j.format!=='gas-manager-backup'||!(j.formatVersion>=2&&j.formatVersion<=2))throw Error('不支援的備份格式版本');
+    if(j.fileCount!==files.length)throw Error('檔案數量與備份資訊不符');
+    const c=canonical(files,false);
+    if(j.checksumAlg==='sha256'){if(!(window.crypto&&crypto.subtle))note='瀏覽器不支援 SHA-256，無法驗證校驗碼';else{if(await sha256(c)!==j.checksum)throw Error('校驗碼不符，備份檔可能已損毀或被修改');note='校驗碼相符'}}
+    else if(j.checksumAlg==='cyrb53'){if(cyrb53(c)!==j.checksum)throw Error('校驗碼不符，備份檔可能已損毀或被修改');note='校驗碼相符'}
+    else throw Error('未知的校驗方式');
+  }
+  return{files,note,meta:j};
+}
+
+/* ---------- 差異比對（Myers，含降級） ---------- */
+function myers(a,b,maxD){
+  const n=a.length,m=b.length;
+  if(!n)return b.map((_,j)=>['+',j]);
+  if(!m)return a.map((_,i)=>['-',i]);
+  const max=Math.min(n+m,maxD),off=max+1;let v=new Int32Array(2*max+3);const trace=[];
+  for(let d=0;d<=max;d++){
+    trace.push(v.slice());
+    for(let k=-d;k<=d;k+=2){
+      let x;if(k===-d||(k!==d&&v[off+k-1]<v[off+k+1]))x=v[off+k+1];else x=v[off+k-1]+1;
+      let y=x-k;while(x<n&&y<m&&a[x]===b[y]){x++;y++}
+      v[off+k]=x;
+      if(x>=n&&y>=m){
+        const ops=[];let X=n,Y=m;
+        for(let dd=d;dd>=0;dd--){const vv=trace[dd],kk=X-Y;let pk;if(kk===-dd||(kk!==dd&&vv[off+kk-1]<vv[off+kk+1]))pk=kk+1;else pk=kk-1;const px=vv[off+pk],py=px-pk;while(X>px&&Y>py){ops.push(['=',X-1]);X--;Y--}if(dd>0){if(X===px)ops.push(['+',Y-1]);else ops.push(['-',X-1])}X=px;Y=py}
+        return ops.reverse();
+      }
+    }
+  }
+  return null;
+}
+function diffLines(before,after){
+  const A=before===''?[]:norm(before).split('\n'),B=after===''?[]:norm(after).split('\n');
+  let s=0;while(s<A.length&&s<B.length&&A[s]===B[s])s++;
+  let ea=A.length,eb=B.length;while(ea>s&&eb>s&&A[ea-1]===B[eb-1]){ea--;eb--}
+  const ids=new Map(),id=t=>{let i=ids.get(t);if(i===undefined){i=ids.size;ids.set(t,i)}return i};
+  const ma=A.slice(s,ea),mb=B.slice(s,eb);
+  let mid=myers(ma.map(id),mb.map(id),DIFF_MAXD),approx=false;
+  const rows=[];for(let i=0;i<s;i++)rows.push(['=',A[i]]);
+  if(mid===null){approx=true;for(const t of ma)rows.push(['-',t]);for(const t of mb)rows.push(['+',t])}
+  else for(const [t,i] of mid)rows.push([t,t==='+'?mb[i]:ma[i]]);
+  for(let i=ea;i<A.length;i++)rows.push(['=',A[i]]);
+  let add=0,del=0;for(const r of rows){if(r[0]==='+')add++;else if(r[0]==='-')del++}
+  return{rows,add,del,approx};
+}
+function renderDiff(box,before,after,title){
+  box.replaceChildren();
+  const d=diffLines(before,after);let full=false;
+  const head=h('div',{class:'dhead'});
+  const info=h('span',{text:(title?title+'　':'')+'+'+d.add+' 行　−'+d.del+' 行'});
+  const tog=h('button',{class:'sec',text:'看完整原始碼'});
+  head.append(info,tog);box.append(head);
+  if(d.approx)box.append(h('small',{text:'⚠ 變更範圍過大，已降級為整段取代顯示（全部舊行標刪除、全部新行標新增）。'}));
+  const view=h('div',{class:'diff'}),more=h('button',{class:'sec',text:''});
+  box.append(view,more);
+  let list=[],pos=0;
+  function build(){
+    list=[];
+    if(full){for(const r of d.rows)list.push(r)}
+    else{const keep=new Uint8Array(d.rows.length);d.rows.forEach((r,i)=>{if(r[0]!=='='){for(let k=Math.max(0,i-3);k<=Math.min(d.rows.length-1,i+3);k++)keep[k]=1}});let last=-1;d.rows.forEach((r,i)=>{if(!keep[i])return;if(last>=0&&i!==last+1)list.push(['~','⋯']);list.push(r);last=i});if(!list.length)list.push(['~','（沒有差異）'])}
+    pos=0;view.replaceChildren();chunk();
+  }
+  function chunk(){
+    const f=document.createDocumentFragment(),end=Math.min(list.length,pos+DIFF_CHUNK);
+    for(let i=pos;i<end;i++){const [t,s]=list[i];f.append(h('div',{class:'dl '+(t==='+'?'add':t==='-'?'del':t==='~'?'sep':'ctx'),text:(t==='+'?'+ ':t==='-'?'− ':t==='~'?'':'  ')+s}))}
+    view.append(f);pos=end;more.hidden=pos>=list.length;more.textContent='顯示更多（剩 '+(list.length-pos)+' 行）';
+  }
+  more.onclick=chunk;
+  tog.onclick=()=>{full=!full;tog.textContent=full?'只看變更':'看完整原始碼';build()};
+  build();
+  return d;
+}
+
+/* ---------- 更新項目 ---------- */
+function analyze(e){
+  const files=data?data.files:[];e.exact='';e.suggest=[];e.typeClash='';
+  const ex=files.find(f=>f.name===e.name);
+  if(ex){if(ex.type===e.type)e.exact=ex.name;else e.typeClash=ex.type}
+  const key=splitVer(e.name).name.toLowerCase();
+  for(const f of files)if(f.type===e.type&&f.name!==e.exact&&splitVer(f.name).name.toLowerCase()===key)e.suggest.push(f.name);
+}
+function setMode(e,v){
+  if(v.startsWith('f:')){e.mode='file';e.file=v.slice(2);const f=data.files.find(x=>x.name===e.file);e.baseHash=f?cyrb53(f.source):''}
+  else{e.mode=v;e.file='';e.baseHash=''}
+  if(e.mode==='new'&&!e.newName)e.newName=splitVer(e.name).name;
+  e.note='';
+}
+function mkEntry(o){
+  const v=splitVer(o.name);
+  const e={id:++entrySeq,kind:o.kind||'file',src:o.src,name:o.name,ver:v.ver,type:o.type,source:o.source,mode:'',file:'',newName:'',exact:'',suggest:[],typeClash:'',manifest:o.type==='JSON',note:'',baseHash:'',showDiff:false};
+  analyze(e);
+  if(e.manifest){const m=data.files.find(f=>f.name==='appsscript'&&f.type==='JSON');if(m&&sameText(m.source,e.source))setMode(e,'f:appsscript');else{e.mode='skip';e.note='一般更新不處理 appsscript.json，已跳過'}}
+  else if(e.exact)setMode(e,'f:'+e.exact);
+  return e;
+}
+function validNewName(n,exceptCount){return n&&!/[\/\\]/.test(n)&&n.toLowerCase()!=='appsscript'}
+function computePlan(){
+  const files=data?data.files:[];
+  const lower=new Set(files.map(f=>f.name.toLowerCase()));
+  const tc=new Map(),nc=new Map();
+  for(const e of entries){if(e.mode==='file')tc.set(e.file,(tc.get(e.file)||0)+1);if(e.mode==='new'){const k=e.newName.trim().toLowerCase();nc.set(k,(nc.get(k)||0)+1)}}
+  const map=new Map(files.map(f=>[f.name,{name:f.name,type:f.type,source:f.source}]));
+  const changes=[];let pend=0,bad=0,same=0;
+  for(const e of entries){
+    const set=(s,m)=>{e._s=s;e._m=m};
+    if(e.mode===''){pend++;set('pending',e.note||(e.typeClash?'同名檔案類型不同，不可覆蓋；請重新配對、新增或移除':e.suggest.length?'尚未確認；可能對應：'+e.suggest.join('、'):'找不到對應檔案；請重新配對或新增'));continue}
+    if(e.mode==='skip'){set('skip',e.note||'已跳過，不寫入');continue}
+    if(e.mode==='file'){
+      const orig=files.find(f=>f.name===e.file);
+      if(!orig||orig.type!==e.type){bad++;set('bad','對應檔案不存在或類型不符');continue}
+      if(tc.get(e.file)>1){bad++;set('bad','衝突：有 '+tc.get(e.file)+' 筆更新同時對應到「'+e.file+'」，請改配或移除');continue}
+      if(e.manifest&&!sameText(orig.source,e.source)){bad++;set('bad','一般更新禁止修改 appsscript.json');continue}
+      if(!e.source.trim()){bad++;set('bad','空白程式不得覆蓋既有檔案');continue}
+      if(sameText(orig.source,e.source)){same++;set('same','無變更（內容相同'+(orig.source===e.source?'':'，僅換行不同')+'），不會寫入');continue}
+      changes.push({name:e.file,kind:'修改',before:orig.source,after:e.source,src:e.src,entry:e.id});
+      map.set(e.file,{name:e.file,type:orig.type,source:e.source});
+      set('update',e.file===e.exact?'將更新「'+e.file+'」（精確符合原檔名）':e.suggest.includes(e.file)?'將更新「'+e.file+'」（依建議配對）':'將更新「'+e.file+'」（手動配對）');
+    }else if(e.mode==='new'){
+      const n=e.newName.trim(),k=n.toLowerCase();
+      if(!n){bad++;set('bad','請輸入新檔名');continue}
+      if(!validNewName(n)){bad++;set('bad','檔名不合規（不可含 / \\，不可為 appsscript）');continue}
+      if(lower.has(k)){bad++;set('bad','專案已有同名檔案「'+n+'」；要覆蓋請改選「對應」該檔案');continue}
+      if(nc.get(k)>1){bad++;set('bad','衝突：新檔名與其他更新項目重複');continue}
+      if(!e.source.trim()){bad++;set('bad','空白程式不得新增');continue}
+      changes.push({name:n,kind:'新增',before:'',after:e.source,src:e.src,entry:e.id});
+      map.set(n,{name:n,type:e.type,source:e.source});
+      set('new','將新增「'+n+'」');
+    }
+  }
+  const upd=changes.filter(c=>c.kind==='修改').length,add=changes.length-upd;
+  const ok=entries.length>0&&!pend&&!bad;
+  return{kind:'update',files:[...map.values()],changes,counts:{orig:files.length,upd,add,same:files.length-upd,del:0,after:files.length+add},pend,bad,sameN:same,ok,canWrite:ok&&changes.length>0,key:cyrb53(JSON.stringify(changes.map(c=>[c.name,c.kind,cyrb53(c.after)])))};
+}
+function getPlan(){return restorePlan||planCache||(planCache=computePlan())}
+function touch(rebuild=true){planCache=null;invalidateWrite();saveDraftSoon();if(rebuild)renderPending();else refreshPending();renderOverview();ui()}
+
+/* 匯入檔案 */
+async function importFiles(){
+  const inputs=Array.from($('importFiles').files);$('importFiles').value='';
+  if(!inputs.length)return;
+  if(!data){status('請先載入程式');return}
+  const op=beginOp();if(!op)return;
+  const base=data,stamp=epoch;
+  try{
+    const list=[],notes=[];
+    for(const file of inputs){
+      const p=parseName(file.name);
+      if(!p)throw Error('不支援的檔案：'+file.name+'（可用 .gs .html .json，可再加 .txt）');
+      const text=(await file.text()).replace(/^﻿/,'');
+      if(p.type==='JSON'){
+        let j;try{j=JSON.parse(text)}catch(e){throw Error(file.name+' 不是有效 JSON')}
+        if(j&&Array.isArray(j.files)){
+          if(j.scriptId&&j.scriptId!==base.scriptId)throw Error('備份專案 ID 不符：'+file.name);
+          if(j.formatVersion!==undefined||j.backupFormat!==undefined||j.checksum!==undefined||j.sha256!==undefined){const v=await validateBackup(j,base.scriptId);notes.push(file.name+'：'+v.note)}
+          else notes.push(file.name+'：無校驗資訊（不是 GAS Manager 備份，無法確認來源）');
+          const seen=new Set();
+          for(const f of j.files){
+            if(!f||typeof f.name!=='string'||!f.name||typeof f.source!=='string'||!TYPES.includes(f.type)||seen.has(f.name))throw Error('JSON 內檔案格式錯誤或名稱重複：'+file.name);
+            seen.add(f.name);
+            if(f.type==='JSON'){if(f.name!=='appsscript')throw Error('JSON 內含不支援的 JSON 檔：'+f.name);JSON.parse(f.source)}
+            list.push({kind:'bundle',src:file.name+'（'+f.name+'）',name:f.name,type:f.type,source:f.source});
+          }
+        }else if(p.base==='appsscript'){list.push({kind:'file',src:file.name,name:'appsscript',type:'JSON',source:text})}
+        else throw Error('不支援的 JSON：'+file.name+'（需為備份 JSON 或 appsscript.json）');
+      }else list.push({kind:'file',src:file.name,name:p.base,type:p.type,source:text});
+    }
+    if(data!==base||op!==curOp||stamp!==epoch)throw Error('專案已切換，請重新匯入');
+    for(const o of list)entries.push(mkEntry(o));
+    touch();status('已加入更新清單 '+list.length+' 項，請確認配對'+(notes.length?'\n'+notes.join('\n'):''));
+  }catch(e){status(e.message)}finally{endOp(op)}
+}
+$('importFiles').onchange=importFiles;
+$('importBtn').onclick=()=>{if(data)$('importFiles').click()};
+
+/* 貼上程式碼 */
+function pasteTargets(){
+  const s=$('pasteTarget');s.replaceChildren(new Option('請選擇目標…',''));
+  if(data){for(const f of data.files)if(f.type!=='JSON')s.add(new Option('更新：'+f.name+' ('+EXT_BY_TYPE[f.type]+')','f:'+f.name));s.add(new Option('新增檔案…','new'))}
+  $('pasteNewRow').hidden=true;
+}
+function pasteCount(){const t=$('pasteText').value;$('pasteCount').textContent=fmtN(t.length)+' 字元／'+nLines(t)+' 行';$('pasteAdd').disabled=curOp!==0||!data||!t.trim()||!$('pasteTarget').value}
+$('pasteText').oninput=pasteCount;
+$('pasteTarget').onchange=()=>{$('pasteNewRow').hidden=$('pasteTarget').value!=='new';pasteCount()};
+$('pasteToggle').onclick=()=>{if(!data)return;const b=$('pasteBox');b.hidden=!b.hidden;if(!b.hidden){pasteTargets();pasteCount();$('pasteText').focus()}};
+$('pasteAdd').onclick=()=>{
+  if(curOp||!data)return;
+  const t=$('pasteText').value,tv=$('pasteTarget').value;
+  if(!t.trim()){status('內容是空白，未加入');return}
+  if(!tv){status('請先選擇目標');return}
+  let e;
+  if(tv==='new'){
+    const n=$('pasteName').value.trim();
+    if(!validNewName(n)){status('請輸入有效的新檔名（不可含 / \\，不可為 appsscript）');return}
+    e=mkEntry({kind:'paste',src:'貼上：'+n,name:n,type:$('pasteType').value,source:t});setMode(e,'new');e.newName=n;
+  }else{
+    const f=data.files.find(x=>x.name===tv.slice(2));if(!f){status('目標檔案不存在');return}
+    e=mkEntry({kind:'paste',src:'貼上：'+f.name,name:f.name,type:f.type,source:t});setMode(e,tv);
+  }
+  entries.push(e);$('pasteText').value='';$('pasteTarget').value='';$('pasteNewRow').hidden=true;$('pasteName').value='';pasteCount();
+  touch();status('已加入更新清單（共 '+entries.length+' 項），尚未寫入 Google');
+};
+
+/* 編輯 */
+function updateEditCount(){const t=$('editText').value;$('editCount').textContent=fmtN(t.length)+' 字元／'+nLines(t)+' 行'}
+$('editText').oninput=updateEditCount;
+function startEdit(e){if(curOp)return;editingId=e.id;$('editName').textContent='編輯：'+e.src;$('editText').value=e.source;updateEditCount();$('editBox').hidden=false;$('editBox').scrollIntoView({block:'center'})}
+$('editSave').onclick=()=>{if(curOp)return;const e=entries.find(x=>x.id===editingId);if(e){e.source=$('editText').value;touch()}editingId=0;$('editBox').hidden=true};
+$('editCancel').onclick=()=>{if(curOp)return;editingId=0;$('editBox').hidden=true};
+
+/* 卡片 */
+function origOf(e){return e.mode==='file'&&data?data.files.find(f=>f.name===e.file):null}
+function mapSelect(e){
+  const files=data?data.files:[],sel=h('select',{});
+  sel.add(new Option('請選擇對應…',''));
+  const used=new Set(),add=(n,l)=>{sel.add(new Option(l,'f:'+n));used.add(n)};
+  if(e.exact)add(e.exact,'✔ 精確符合：'+e.exact);
+  for(const s of e.suggest)add(s,'★ 建議：'+s);
+  for(const f of files)if(f.type===e.type&&!used.has(f.name))add(f.name,f.name);
+  if(!e.manifest)sel.add(new Option('新增為新檔案…','new'));
+  sel.add(new Option('跳過此項（不寫入）','skip'));
+  sel.value=e.mode==='file'?'f:'+e.file:e.mode;
+  return sel;
+}
+const TAG={update:'更新',new:'新增',same:'無變更',pending:'待確認',bad:'錯誤',skip:'跳過'};
+function paintCard(e,card){
+  getPlan();
+  const s=e._s||'pending';
+  card.className='ecard '+s;
+  card.querySelector('.tag').className='tag '+s;card.querySelector('.tag').textContent=TAG[s];
+  card.querySelector('.st').textContent=e._m||'';
+  const inp=card.querySelector('input.nn');inp.hidden=e.mode!=='new';if(inp!==document.activeElement)inp.value=e.newName;
+  const o=origOf(e);
+  card.querySelector('.meta').textContent='新版 '+fmtN(e.source.length)+' 字元／'+nLines(e.source)+' 行'+(o?'　原檔 '+fmtN(o.source.length)+' 字元／'+nLines(o.source)+' 行':'')+'　版本：'+verText(o?o.source:'',e.source)+(e.ver?'　（檔名版本 '+e.ver+'）':'');
+}
+function paintDiff(e,box){
+  box.replaceChildren();if(!e.showDiff)return;
+  if(e.mode==='file'){const o=origOf(e);renderDiff(box,o?o.source:'',e.source,'「'+e.file+'」')}
+  else if(e.mode==='new')renderDiff(box,'',e.source,'新增「'+e.newName+'」');
+  else box.append(h('small',{text:'請先確認對應，才能比對差異。'}));
+}
+function entryCard(e){
+  const dbox=h('div',{});
+  const sel=mapSelect(e);
+  const inp=h('input',{class:'nn',placeholder:'新檔名（不含副檔名）',autocomplete:'off',autocapitalize:'off',spellcheck:'false',value:e.newName});
+  const card=h('div',{class:'ecard','data-id':e.id},
+    h('div',{class:'eh'},h('b',{text:e.src}),h('span',{class:'tag',text:''})),
+    h('small',{text:'類型 .'+EXT_BY_TYPE[e.type]+'　名稱「'+e.name+'」'}),
+    sel,inp,
+    h('small',{class:'st'}),h('small',{class:'meta st'}),
+    h('div',{class:'btns'},
+      h('button',{class:'sec',text:'差異',onclick:()=>{if(curOp)return;e.showDiff=!e.showDiff;paintDiff(e,dbox)}}),
+      h('button',{class:'sec',text:'編輯',onclick:()=>{if(curOp)return;startEdit(e)}}),
+      h('button',{class:'sec',text:'移除',onclick:()=>{if(curOp||!confirm('移除此更新項目？'))return;entries=entries.filter(x=>x.id!==e.id);if(editingId===e.id){editingId=0;$('editBox').hidden=true}touch()}})),
+    dbox);
+  sel.onchange=()=>{if(curOp){sel.value=e.mode==='file'?'f:'+e.file:e.mode;return}setMode(e,sel.value);touch(false);paintCard(e,card);paintDiff(e,dbox)};
+  inp.oninput=()=>{if(curOp){inp.value=e.newName;return}e.newName=inp.value;touch(false);paintDiff(e,dbox)};
+  paintCard(e,card);paintDiff(e,dbox);
+  return card;
+}
+function renderSummary(plan){
+  const c=plan.counts;let t;
+  if(!data)t='尚未載入程式';
+  else if(plan.kind==='restore')t='還原預覽（'+plan.label+'）\n原有檔案：'+c.orig+' 個\n覆蓋檔案：'+c.upd+' 個\n新增檔案：'+c.add+' 個\n刪除檔案：'+c.del+' 個\n還原後檔案：'+c.after+' 個';
+  else{
+    t='原有檔案：'+c.orig+' 個\n更新檔案：'+c.upd+' 個\n新增檔案：'+c.add+' 個\n未變更檔案：'+c.same+' 個\n刪除檔案：'+c.del+' 個\n更新後檔案：'+c.after+' 個';
+    if(!entries.length)t+='\n\n更新清單是空的。';
+    else{const msgs=[];if(plan.pend)msgs.push(plan.pend+' 項待確認配對');if(plan.bad)msgs.push(plan.bad+' 項有錯誤／衝突');if(plan.ok&&!plan.changes.length)msgs.push('沒有實質變更，不會寫入');if(msgs.length)t+='\n\n⚠ '+msgs.join('；')+(plan.ok?'':'。需先處理才能寫入。')}
+  }
+  $('sumText').textContent=t;
+}
+function renderPending(){
+  const plan=getPlan();
+  $('restoreBanner').hidden=!restorePlan;$('pendList').hidden=!!restorePlan;
+  $('pendList').replaceChildren();
+  if(restorePlan){
+    $('restoreTitle').textContent='還原預覽：'+restorePlan.label;
+    $('restoreList').replaceChildren(...restorePlan.changes.map(restoreCard));
+  }else for(const e of entries)$('pendList').append(entryCard(e));
+  renderSummary(plan);ui();
+}
+function restoreCard(c){
+  const dbox=h('div',{});let open=false;
+  return h('div',{class:'ecard '+(c.kind==='刪除'?'bad':c.kind==='新增'?'new':'update')},
+    h('div',{class:'eh'},h('b',{text:c.name}),h('span',{class:'tag '+(c.kind==='刪除'?'bad':c.kind==='新增'?'new':'update'),text:c.kind})),
+    h('div',{class:'btns'},h('button',{class:'sec',text:'差異',onclick:()=>{open=!open;dbox.replaceChildren();if(open)renderDiff(dbox,c.before,c.after,c.kind+'「'+c.name+'」')}})),dbox);
+}
+function refreshPending(){
+  const plan=getPlan();
+  for(const e of entries){const card=$('pendList').querySelector('.ecard[data-id="'+e.id+'"]');if(card)paintCard(e,card)}
+  renderSummary(plan);ui();
+}
+$('goWrite').onclick=()=>$('writeBox').scrollIntoView({block:'start'});
+$('cancelRestore').onclick=()=>{if(curOp)return;restorePlan=null;planCache=null;invalidateWrite();renderPending();renderOverview()};
+function stageRestore(id,files,label){
+  const old=new Map(data.files.map(f=>[f.name,f])),ch=[];
+  for(const f of files){const b=old.get(f.name);if(!b)ch.push({name:f.name,kind:'新增',before:'',after:f.source});else if(b.type!==f.type||b.source!==f.source)ch.push({name:f.name,kind:'覆蓋',before:b.source,after:f.source});old.delete(f.name)}
+  for(const f of old.values())ch.push({name:f.name,kind:'刪除',before:f.source,after:''});
+  const clean=files.map(f=>({name:f.name,type:f.type,source:f.source}));
+  const upd=ch.filter(c=>c.kind==='覆蓋').length,add=ch.filter(c=>c.kind==='新增').length,del=ch.filter(c=>c.kind==='刪除').length;
+  invalidateWrite();
+  restorePlan={kind:'restore',label,files:clean,changes:ch,counts:{orig:data.files.length,upd,add,del,after:clean.length},ok:true,canWrite:ch.length>0,key:cyrb53(JSON.stringify(ch.map(c=>[c.name,c.kind,cyrb53(c.after)])))};
+  renderPending();renderOverview();showTab('pend');
+  return{upd,add,del};
+}
+
+/* ---------- 草稿（IndexedDB，需使用者啟用） ---------- */
+const DB_NAME='gasManagerDrafts_v12',DB_LEGACY='gasManagerDrafts';
+function idb(name){return new Promise((res,rej)=>{if(!window.indexedDB)return rej(Error('此瀏覽器不支援 IndexedDB'));let r;try{r=indexedDB.open(name||DB_NAME,1)}catch(e){return rej(e)}r.onupgradeneeded=()=>r.result.createObjectStore('drafts',{keyPath:'scriptId'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error||Error('IndexedDB 開啟失敗'));r.onblocked=()=>rej(Error('IndexedDB 被封鎖'))})}
+async function idbRun(mode,fn,name){const db=await idb(name);return new Promise((res,rej)=>{const tx=db.transaction('drafts',mode);let out;try{out=fn(tx.objectStore('drafts'))}catch(e){db.close();return rej(e)}tx.oncomplete=()=>{db.close();res(out&&'result' in out?out.result:undefined)};tx.onerror=tx.onabort=()=>{db.close();rej(tx.error||Error('IndexedDB 操作失敗'))}})}
+const draftPut=rec=>idbRun('readwrite',s=>s.put(rec));
+const draftGetNew=id=>idbRun('readonly',s=>s.get(id));
+/* 舊版（V1.1）草稿：同名資料庫 gasManagerDrafts，store 以 scriptId 為 keyPath。只讀取並複製，不刪除、不改動。
+   若舊庫是別種結構（其他版本的外部鍵 store）或不存在，一律略過且不建立它。 */
+function legacyGet(id){return new Promise(res=>{if(!window.indexedDB)return res(null);let r;try{r=indexedDB.open(DB_LEGACY)}catch(e){return res(null)}
+  let existed=true;r.onupgradeneeded=()=>{existed=false;try{r.transaction.abort()}catch(e){}};
+  r.onerror=()=>res(null);r.onblocked=()=>res(null);
+  r.onsuccess=()=>{const db=r.result;try{if(!existed||!db.objectStoreNames.contains('drafts')){db.close();return res(null)}
+    const st=db.transaction('drafts','readonly').objectStore('drafts');if(st.keyPath!=='scriptId'){db.close();return res(null)}
+    const q=st.get(id);q.onsuccess=()=>{db.close();res(q.result||null)};q.onerror=()=>{db.close();res(null)}}catch(e){try{db.close()}catch(_){}res(null)}}})}
+async function draftGet(id){
+  const r=await draftGetNew(id);if(r)return r;
+  const old=await legacyGet(id);
+  if(old&&old.scriptId===id&&Array.isArray(old.entries)&&old.entries.length){try{await draftPut(old)}catch(e){}return old}
+  return null;
+}
+const draftDel=id=>idbRun('readwrite',s=>s.delete(id));
+const draftClearAll=()=>idbRun('readwrite',s=>s.clear());
+function draftErr(e){return e&&e.name==='QuotaExceededError'?'儲存空間不足':(e&&e.message)||'未知錯誤'}
+function updateDraftBar(){
+  let t;
+  if(!draftsOn&&!draftInfo)t='草稿：未啟用（可在「設定」啟用）';
+  else{t='草稿：'+(draftsOn?'已啟用':'未啟用');if(draftInfo)t+='｜已保存 '+draftInfo.count+' 項，'+fmtTime(draftInfo.savedAt);else t+='｜目前沒有草稿';if(draftInfo&&!draftSession)t+='\n已有先前草稿：請先「恢復草稿」或「清除草稿」，新增內容暫不自動保存。'}
+  if(draftMsg)t+='\n'+draftMsg;
+  $('draftInfo').textContent=t;$('draftInfo').style.whiteSpace='pre-wrap';
+}
+function saveDraftSoon(){if(!draftsOn||!curId||!draftSession)return;clearTimeout(draftTimer);const id=curId;draftTimer=setTimeout(()=>saveDraft(id),700)}
+async function saveDraft(id){
+  if(!draftsOn||id!==curId||!draftSession)return;
+  const list=entries.map(e=>({kind:e.kind,src:e.src,name:e.name,type:e.type,source:e.source,mode:e.mode,file:e.file,newName:e.newName,baseHash:e.baseHash}));
+  try{
+    if(!list.length){await draftDel(id);if(id===curId)draftInfo=null}
+    else{const rec={scriptId:id,projectName:projName(),savedAt:Date.now(),v:1,entries:list};await draftPut(rec);if(id===curId)draftInfo={savedAt:rec.savedAt,count:list.length}}
+    draftMsg='';
+  }catch(e){draftMsg='⚠ 草稿保存失敗：'+draftErr(e)}
+  if(id===curId){updateDraftBar();ui()}
+}
+async function refreshDraftInfo(){
+  const id=curId;draftInfo=null;draftSession=true;draftMsg='';
+  if(id){try{const r=await draftGet(id);if(id!==curId)return;if(r&&r.scriptId===id&&Array.isArray(r.entries)&&r.entries.length){draftInfo={savedAt:r.savedAt,count:r.entries.length};draftSession=false}}catch(e){draftMsg='草稿讀取失敗：'+draftErr(e)}}
+  updateDraftBar();ui();
+}
+$('draftRestore').onclick=async()=>{
+  if(curOp||!data||!curId||!token)return;const id=curId,base=data;
+  if(entries.length&&!confirm('目前更新清單有內容，恢復草稿會取代它。確定？'))return;
+  const op=beginOp();if(!op)return;
+  try{
+    const r=await draftGet(id);
+    if(op!==curOp||id!==curId||data!==base)return;
+    if(!r||r.scriptId!==id)throw Error('找不到此專案的草稿');
+    status('重新讀取 Google 最新原始碼…');
+    const j=await api(id,token);
+    if(op!==curOp||id!==curId||data!==base)return;
+    if(j.scriptId&&j.scriptId!==id)throw Error('回傳專案 ID 不符');
+    const moved=canonical(j.files,true)!==canonical(base.files,true);
+    data={scriptId:id,files:j.files};readAt=Date.now();planCache=null;
+    const out=[];let stale=0;
+    for(const s of r.entries){
+      if(!s||typeof s.source!=='string'||!TYPES.includes(s.type)||typeof s.name!=='string')continue;
+      const e=mkEntry({kind:s.kind,src:s.src||s.name,name:s.name,type:s.type,source:s.source});
+      // 以剛重新讀取的 Google 內容檢查：對應必須仍存在、類型相同、原檔內容與草稿保存時一致；否則退回「待確認」，不直接覆蓋
+      if(s.mode==='file'){const f=data.files.find(x=>x.name===s.file&&x.type===s.type);if(f&&cyrb53(f.source)===s.baseHash)setMode(e,'f:'+s.file);else{e.mode='';e.file='';e.note='Google 上的原檔已變更或不存在，請重新確認對應與差異';stale++}}
+      else if(s.mode==='new'){if(data.files.some(f=>f.name.toLowerCase()===String(s.newName).trim().toLowerCase())){e.mode='';e.note='專案已出現同名檔案，請重新確認對應';stale++}else{setMode(e,'new');e.newName=s.newName}}
+      else if(s.mode==='skip'&&!e.manifest){setMode(e,'skip')}
+      out.push(e);
+    }
+    clearPending();entries=out;draftSession=true;renderAll();touch();showTab('pend');
+    status('已恢復草稿 '+out.length+' 項（已重新讀取 Google'+(moved?'，Google 原始碼自上次讀取後已變更':'')+(stale?'；'+stale+' 項需重新確認':'')+'）');
+  }catch(e){status('恢復草稿失敗：'+draftErr(e))}finally{endOp(op)}
+};
+$('draftClear').onclick=async()=>{if(!curId||!confirm('清除此專案的草稿？'))return;try{await draftDel(curId);draftInfo=null;draftSession=true;draftMsg='';updateDraftBar();ui();status('已清除此專案的草稿')}catch(e){status('清除草稿失敗：'+draftErr(e))}};
+$('draftClearAll').onclick=async()=>{if(!confirm('清除所有專案的草稿？'))return;try{await draftClearAll();draftInfo=null;draftSession=true;updateDraftBar();ui();status('已清除所有草稿')}catch(e){status('清除草稿失敗：'+draftErr(e))}};
+$('draftOn').onchange=()=>{
+  const want=$('draftOn').checked;
+  if(want&&!confirm('草稿會把要更新的程式存在這支手機的瀏覽器裡。原始碼可能含敏感資訊；不會保存授權憑證。確定啟用？')){$('draftOn').checked=false;return}
+  draftsOn=want;try{localStorage.setItem(DRAFT_KEY,JSON.stringify({enabled:draftsOn}))}catch(e){status('無法儲存草稿設定')}
+  if(draftsOn)saveDraftSoon();updateDraftBar();
+};
+
+/* ---------- 寫入流程 ---------- */
+function setWS(s){$('writeStatus').textContent=s}
+function invalidateWrite(){epoch++;prepared=null;editToken='';$('backupOk').checked=false;setWS('尚未準備');ui()}
+$('backupOk').onchange=ui;
+$('prepare').onclick=()=>{
+  if(curOp||!data)return;
+  const plan=getPlan();
+  if(!plan.canWrite){setWS('尚有未確認或有問題的項目，或沒有實質變更，無法寫入');return}
+  const id=curId,base=data,key=plan.key,name=projName();
+  const list=plan.changes.slice(0,12).map(c=>'・'+c.kind+'：'+c.name).join('\n')+(plan.changes.length>12?'\n…共 '+plan.changes.length+' 項':'');
+  if(!confirm('【確認目前操作專案】\n名稱：'+(name||'（未命名）')+'\nID：'+id+'\n\n'+(plan.kind==='restore'?'完整還原':'更新')+'：'+plan.changes.length+' 項變更\n'+list+'\n\n下一步：Google 編輯授權 → 重新讀取並檢查衝突 → 建立寫入前備份。'))return;
+  const op=beginOp(AUTH_WAIT_MS,()=>setWS('授權逾時，已解除鎖定，請重新按「① 檢查更新」'));if(!op)return;
+  invalidateWrite();const stamp=epoch;setWS('授權中…');
+  askToken(SC.rw,op,async t=>{
+    try{
+      if(data!==base||curId!==id||stamp!==epoch||getPlan().key!==key)throw Error('授權後操作內容已變更，請重新準備');
+      setWS('重新讀取 Google 最新原始碼…');
+      const live=await api(id,t);
+      if(op!==curOp||stamp!==epoch)return;
+      if(canonical(live.files)!==canonical(base.files))throw Error('Google 原始碼已在你讀取後變更，已停止。請重新載入程式並重新比對。');
+      const bk=await makeBackup(id,live.files,name);
+      if(op!==curOp||stamp!==epoch)return;
+      lastBackup={id,name:'gas-before-'+id.slice(0,6)+'-'+stamp14()+'.json',obj:bk,cs:bk.checksum};
+      editToken=t;prepared={id,base,plan:getPlan(),key,live:live.files,dl:false};
+      setWS('檢查通過，未發現衝突。請按「② 備份舊程式」，到「檔案」App 確認檔案存在（'+lastBackup.name+'），再勾選確認。');
+    }catch(e){invalidateWrite();setWS('已停止：'+e.message)}
+    finally{endOp(op)}
+  },m=>{endOp(op);setWS('未取得編輯權限：'+m)});
+};
+$('recover').onclick=()=>{
+  if(!lastBackup)return;
+  const txt=JSON.stringify(lastBackup.obj,null,2);saveBlob(lastBackup.name,txt,'application/json');
+  if(prepared&&prepared.id===lastBackup.id){prepared.dl=true;setWS('備份已送出下載：'+lastBackup.name+'（'+fmtN(txt.length)+' 字元，'+lastBackup.obj.fileCount+' 個檔案）。瀏覽器開始下載不等於已保存，請到「檔案」App 確認檔案存在後，勾選確認。')}
+  ui();
+};
+$('verifyBackup').onchange=async()=>{
+  const f=$('verifyBackup').files[0];$('verifyBackup').value='';
+  if(!f||!prepared||!lastBackup||curOp)return;
+  const p0=prepared,st0=epoch,lb=lastBackup;
+  try{const j=JSON.parse(await f.text());await validateBackup(j,p0.id);if(prepared!==p0||epoch!==st0||curOp)return;if(j.checksum!==lb.cs||j.checksumAlg!==lb.obj.checksumAlg)throw Error('這不是本次寫入前備份（校驗碼不同）');$('backupOk').checked=true;setWS('已驗證：選取的備份檔與本次寫入前備份內容一致。')}
+  catch(e){if(prepared!==p0||epoch!==st0)return;$('backupOk').checked=false;setWS('備份檔驗證失敗：'+e.message)}
+  ui();
+};
+function verifyFiles(want,got){const ex=canonical(got)===canonical(want);return{ok:ex||canonical(got,true)===canonical(want,true),exact:ex}}
+$('write').onclick=async()=>{
+  if(curOp||!prepared||!editToken||!prepared.dl||!$('backupOk').checked)return;
+  const p=prepared,t=editToken;
+  if(data!==p.base||curId!==p.id||getPlan().key!==p.key){invalidateWrite();setWS('操作內容已變更，已停止，請重新準備');return}
+  const plan=p.plan,restore=plan.kind==='restore';
+  if(!confirm('【確認寫入】\n專案：'+(projName()||'（未命名）')+'\nID：'+p.id+'\n變更：'+plan.changes.length+' 項\n備份：'+lastBackup.name+'\n\n只更新原始碼，不會自動部署。若有排程或觸發條件使用最新程式碼，儲存後可能立即生效。'))return;
+  if(restore&&prompt('完整還原可能刪除檔案。請輸入完整專案 ID 確認：')!==p.id){setWS('已取消還原');return}
+  const op=beginOp();if(!op)return;
+  lastWriteKind=restore?'restore':'update';
+  let sent=false;const files=plan.files.map(f=>({name:f.name,type:f.type,source:f.source}));
+  try{
+    setWS('寫入前最後檢查 Google 原始碼…');
+    const live=await api(p.id,t);
+    if(canonical(live.files)!==canonical(p.live))throw Error('Google 原始碼在備份後又發生變更，已停止，請重新準備');
+    if(!restore&&!live.files.every(f=>files.some(g=>g.name===f.name&&g.type===f.type)))throw Error('一般更新禁止刪除檔案或變更類型');
+    if(!files.some(f=>f.name==='appsscript'&&f.type==='JSON'))throw Error('缺少 manifest');
+    sent=true;setWS('寫入中…請勿關閉頁面');
+    await api(p.id,t,'PUT',files);
+    const verified=await api(p.id,t);
+    const v=verifyFiles(files,verified.files);
+    if(!v.ok)throw Error('寫入後比對不一致');
+    finishWrite(p,verified.files,v.exact,files.length);
+  }catch(e){
+    if(!sent){invalidateWrite();setWS('未送出寫入：'+e.message)}
+    else await settleUncertain(p,t,files,e.message);
+  }finally{endOp(op)}
+};
+function finishWrite(p,liveFiles,exact,n){
+  const id=p.id,plan=p.plan;
+  clearVersions();clearPending();data={scriptId:id,files:liveFiles};curId=id;readAt=Date.now();planCache=null;
+  draftSession=true;draftInfo=null;if(draftsOn)draftDel(id).catch(()=>{});
+  renderAll();
+  setWS('寫入及重新讀取核對成功，共 '+n+' 個檔案，變更 '+plan.changes.length+' 項。'+(exact?'':'（Google 端換行格式與匯入不同，已視為相同。）')+'未部署、未建立版本。');
+  status('寫入成功：'+plan.changes.length+' 項變更（未部署）');
+}
+async function settleUncertain(p,t,files,why){
+  // 結果不明：不重試寫入，只重新讀取確認實際狀態
+  let msg='寫入結果不明（'+why+'）。';
+  try{
+    const live=await api(p.id,t);
+    const v=verifyFiles(files,live.files);
+    if(v.ok){finishWrite(p,live.files,v.exact,files.length);setWS('重新讀取確認：寫入已生效且內容一致。（原錯誤：'+why+'）');status('寫入成功（中途錯誤，重新讀取已確認生效）');return}
+    clearVersions();clearPending();data={scriptId:p.id,files:live.files};curId=p.id;readAt=Date.now();planCache=null;renderAll();
+    if(canonical(live.files)===canonical(p.live)){setWS(msg+'已重新讀取：Google 內容維持寫入前原狀，寫入未生效。可重新準備後再試。');status('寫入未生效，Google 內容維持原狀')}
+    else{status('寫入結果不明：Google 內容與預期不符，請檢查');setWS(msg+'已重新讀取：Google 內容與寫入前、預期結果都不同，請到 Apps Script 檢查，並用寫入前備份「'+lastBackup.name+'」比對。')}
+  }catch(e2){
+    clear();setWS(msg+'重新讀取也失敗（'+e2.message+'）。請先重新載入程式確認實際狀態，不要直接重試；寫入前備份：'+lastBackup.name);status('寫入結果不明，且重新讀取失敗，請先重新載入程式')
+  }
+}
+
+/* ---------- 檔案瀏覽 ---------- */
+function fileMeta(f){const v=detectVersions(f.source);return f.type+' · '+nLines(f.source)+' 行 · '+fmtN(f.source.length)+' 字元'+(v.length?' · '+v.map(x=>x.k+' '+x.v).join(' / '):'')}
+function renderFiles(){
+  const box=$('fileList');box.replaceChildren();
+  if(!data){box.append(h('small',{text:'請先載入程式',style:'padding:8px;display:block'}));return}
+  const q=$('fileFilter').value.trim().toLowerCase();
+  for(const f of data.files){if(q&&!f.name.toLowerCase().includes(q))continue;box.append(h('button',{class:'frow'+(f.name===curFile?' on':''),onclick:()=>openFile(f.name)},h('b',{text:f.name+'.'+EXT_BY_TYPE[f.type]}),h('small',{text:fileMeta(f)})))}
+  if(!box.childNodes.length)box.append(h('small',{text:'沒有符合的檔案',style:'padding:8px;display:block'}));
+}
+$('fileFilter').oninput=renderFiles;
+function openFile(name){
+  const f=data&&data.files.find(x=>x.name===name);if(!f)return;curFile=name;
+  $('source').value=f.source;
+  const v=detectVersions(f.source);
+  $('fileInfo').textContent=name+'.'+EXT_BY_TYPE[f.type]+'　'+nLines(f.source)+' 行　'+fmtN(f.source.length)+' 字元　最後修改：'+(f.updateTime?fmtTime(f.updateTime):'Google 未提供')+'　版本：'+(v.length?v.map(x=>x.k+' '+x.v).join('；'):'未標示版本');
+  renderFiles();
+}
+$('copyCode').onclick=async()=>{try{await navigator.clipboard.writeText($('source').value);status('已複製程式')}catch(e){status('複製失敗')}};
+$('dlFile').onclick=()=>{const f=data&&data.files.find(x=>x.name===curFile);if(!f)return;saveBlob(f.name+'.'+EXT_BY_TYPE[f.type],f.source,'text/plain');status('已送出下載：'+f.name+'.'+EXT_BY_TYPE[f.type])};
+function selectAt(t,idx,len){t.focus();t.setSelectionRange(idx,idx+len);const line=t.value.slice(0,idx).split('\n').length-1;t.scrollTop=Math.max(0,(line-3)*16)}
+$('findCode').onclick=()=>{const q=$('searchCode').value,t=$('source');if(!q)return;let i=t.value.indexOf(q,t.selectionEnd);if(i<0)i=t.value.indexOf(q);if(i<0)return status('找不到文字');selectAt(t,i,q.length)};
+$('searchAllBtn').onclick=()=>{
+  const q=$('searchAll').value.trim(),box=$('searchRes');box.replaceChildren();
+  if(!data)return status('請先載入程式');if(!q)return;
+  const lq=q.toLowerCase();let n=0;
+  outer:for(const f of data.files){const ls=f.source.split('\n');let off=0;for(let i=0;i<ls.length;i++){const k=ls[i].toLowerCase().indexOf(lq);if(k>=0){const pos=off+k;box.append(h('button',{class:'frow',onclick:()=>{showTab('files');openFile(f.name);selectAt($('source'),pos,q.length)}},h('b',{text:f.name+':'+(i+1)}),h('small',{text:ls[i].trim().slice(0,100)})));if(++n>=60)break outer}off+=ls[i].length+1}}
+  if(!n)box.append(h('small',{text:'沒有符合的內容'}));else if(n>=60)box.append(h('small',{text:'僅顯示前 60 筆'}));
+};
+
+/* ---------- 備份還原 ---------- */
+$('restorePreview').onclick=async()=>{
+  if(curOp||!data){$('restoreStatus').textContent='請先載入程式';return}
+  const file=$('restoreFile').files[0];if(!file)return;
+  const op=beginOp();if(!op)return;const base=data,id=curId;
+  try{
+    const j=JSON.parse(await file.text());
+    if(data!==base||op!==curOp||curId!==id)throw Error('專案已變更，請重試');
+    const v=await validateBackup(j,id);
+    const r=stageRestore(id,v.files,'備份檔「'+file.name+'」');
+    $('restoreStatus').textContent='備份驗證通過（'+v.note+'）。覆蓋 '+r.upd+'、新增 '+r.add+'、刪除 '+r.del+'。請到「更新」查看差異並寫入。';
+  }catch(e){$('restoreStatus').textContent=e instanceof SyntaxError?'不是有效的 JSON 檔':e.message}
+  finally{endOp(op)}
+};
+
+/* ---------- 版本與部署 ---------- */
+function showDepDetail(){const d=versionState&&versionState.ds.find(x=>x.deploymentId===$('deploymentPick').value);$('depDetail').textContent=d?('部署 ID：'+d.deploymentId+'\n名稱：'+(d.deploymentConfig?.description||'（未命名）')+'\n目前版本：'+(d.deploymentConfig?.versionNumber||'最新程式（未指定版本）')):'尚未選擇';$('depDetail').style.whiteSpace='pre-wrap';$('depDetail').style.overflowWrap='anywhere'}
+$('deploymentPick').onchange=showDepDetail;
+function clearVersions(){versionState=null;vView=null;$('versionPick').replaceChildren();$('deploymentPick').replaceChildren();$('vstatus').textContent='尚未查詢';$('vViewBox').hidden=true}
+function versionAction(scopes,fn){
+  if(curOp)return;if(!data)return status('請先載入程式');
+  const id=curId,base=data;
+  const op=beginOp(AUTH_WAIT_MS,()=>{$('vstatus').textContent='授權逾時，已解除鎖定，請重試'});if(!op)return;
+  askToken(scopes,op,async t=>{
+    try{if(op!==curOp||data!==base||curId!==id)throw Error('專案已切換，已停止');await fn(id,t,base)}
+    catch(e){$('vstatus').textContent=e.message;record('版本操作失敗：'+e.message)}
+    finally{endOp(op)}
+  },m=>{endOp(op);$('vstatus').textContent=m});
+}
+$('listV').onclick=()=>versionAction(SC.ro+' '+SC.dro,async(id,t)=>{
+  const vs=await pages(id,t,'/versions','versions'),ds=await pages(id,t,'/deployments','deployments');
+  versionState={id,vs,ds};
+  $('versionPick').replaceChildren(...vs.sort((a,b)=>b.versionNumber-a.versionNumber).map(v=>new Option('版本 '+v.versionNumber+' '+(v.createTime?fmtTime(v.createTime)+' ':'')+(v.description||''),v.versionNumber)));
+  $('deploymentPick').replaceChildren(...ds.map(d=>new Option((d.deploymentConfig?.description||'未命名部署')+'｜目前版本 '+(d.deploymentConfig?.versionNumber||'最新程式'),d.deploymentId)));showDepDetail();
+  $('vstatus').textContent='版本 '+vs.length+' 筆，部署 '+ds.length+' 筆'+(ds.length?'':'。此專案尚無既有部署；本工具不建立新部署。');
+  record('版本查詢成功');
+});
+$('viewV').onclick=()=>{const n=Number($('versionPick').value);if(!versionState||!n)return;versionAction(SC.ro,async(id,t)=>{
+  const j=await req(id,t,'/content?versionNumber='+n);if(!Array.isArray(j.files))throw Error('版本內容異常');
+  vView={n,files:j.files};
+  const head=new Map(data.files.map(f=>[f.name,f]));
+  $('vFiles').replaceChildren(...j.files.map(f=>{const b=head.get(f.name);return new Option(f.name+' · '+(!b?'目前沒有':b.source===f.source?'與目前相同':'與目前不同'),f.name)}));
+  $('vViewTitle').textContent='版本 '+n+' 對照目前程式（僅供查看，不會更新）';$('vViewBox').hidden=false;showVFile();
+  $('vstatus').textContent='已載入版本 '+n+'（'+j.files.length+' 個檔案）';
+})};
+function showVFile(){const f=vView&&vView.files.find(x=>x.name===$('vFiles').value);const b=f&&data.files.find(x=>x.name===f.name);$('vDiff').replaceChildren();if(f)renderDiff($('vDiff'),b?b.source:'',f.source,'目前 → 版本 '+vView.n)}
+$('vFiles').onchange=showVFile;
+$('newV').onclick=()=>{if(!confirm('儲存目前程式的版本快照？不會發布。'))return;versionAction(SC.rw,async(id,t,base)=>{
+  const live=await api(id,t);if(canonical(live.files)!==canonical(base.files))throw Error('目前程式已被更動，請重新載入程式');
+  const v=await req(id,t,'/versions','POST',{description:'GAS Manager '+new Date().toISOString()});
+  clearVersions();$('vstatus').textContent='已儲存版本 '+v.versionNumber+'（未發布），請重新查詢';record('建立版本 '+v.versionNumber);
+})};
+$('versionRestore').onclick=()=>{const n=Number($('versionPick').value);if(!versionState||!n)return;versionAction(SC.ro,async(id,t)=>{
+  if(versionState.id!==id)throw Error('專案不符');
+  const j=await req(id,t,'/content?versionNumber='+n);
+  if(!Array.isArray(j.files)||!j.files.some(f=>f.name==='appsscript'&&f.type==='JSON'))throw Error('版本內容異常');
+  const r=stageRestore(id,j.files,'版本 '+n);
+  $('vstatus').textContent='還原預覽：覆蓋 '+r.upd+'、新增 '+r.add+'、刪除 '+r.del+'。請到「更新」查看差異；尚未寫入。';
+})};
+$('deployV').onclick=()=>{
+  const n=Number($('versionPick').value),d=$('deploymentPick').value,old=versionState?.ds.find(x=>x.deploymentId===d);
+  if(!versionState||!versionState.ds.length)return $('vstatus').textContent='此專案尚無既有部署；本工具只能切換既有部署，不會建立新部署。';
+  if(!n||!old||!old.deploymentConfig?.versionNumber)return status('請選擇已版本化的部署及目標版本');
+  if(!confirm('【切換部署】\n專案：'+(projName()||curId)+'\n部署 ID：'+d+'\n目前版本：'+old.deploymentConfig.versionNumber+' → 目標版本：'+n+'\n\n影響範圍：使用此部署的網頁應用程式／API／附加元件使用者，會立即改用目標版本。'))return;
+  versionAction(SC.drw,async(id,t)=>{
+    if(versionState.id!==id)throw Error('專案不符');
+    if(prompt('輸入部署 ID 確認切換：')!==d)throw Error('已取消');
+    const path='/deployments/'+encodeURIComponent(d),live=await req(id,t,path);
+    if(JSON.stringify(live.deploymentConfig)!==JSON.stringify(old.deploymentConfig))throw Error('部署已變更，請重新查詢');
+    await req(id,t,path,'PUT',{deploymentConfig:{...live.deploymentConfig,versionNumber:n}});
+    const check=await req(id,t,path);
+    if(check.deploymentConfig?.versionNumber!==n)throw Error('部署結果不一致，請重新查詢，不要直接重試');
+    clearVersions();$('vstatus').textContent='已發布版本 '+n+'（既有部署已切換）';record('部署切換 '+n);
+  });
+};
+
+/* ---------- 專案清單、設定、其他 ---------- */
+$('cid').value=prefs.cid||'';$('cid').onchange=()=>{prefs.cid=$('cid').value.trim();persist()};
+$('saveProject').onclick=()=>{const id=$('sid').value.trim(),name=$('pname').value.trim();if(!name||!/^[A-Za-z0-9_-]+$/.test(id)){status('請填寫名稱及有效 Script ID');return}prefs.projects=prefs.projects.filter(p=>p.id!==id);prefs.projects.push({id,name});prefs.cid=$('cid').value.trim();persist();listProjects();renderOverview();status('專案設定已儲存於本機')};
+$('removeProject').onclick=()=>{prefs.projects=prefs.projects.filter(p=>p.id!==$('sid').value.trim());persist();listProjects();renderOverview();status('已移除本機設定，Google 專案未刪除')};
+$('projects').onchange=()=>{const p=prefs.projects.find(p=>p.id===$('projects').value);if(p){$('sid').value=p.id;$('pname').value=p.name;renderOverview();status('已選擇專案「'+p.name+'」，請按「載入程式」')}};
+$('sid').oninput=renderOverview;
+$('copyPrompt').onclick=async()=>{try{await navigator.clipboard.writeText('請依據我提供的 Apps Script 備份修改。每個檔案請保留原檔名，並給完整程式碼（不要省略），可在檔名尾端加版本，例如「名稱_v7.11.gs」。若輸出 JSON，包含原 scriptId 與 files 陣列，每個檔案包含 name（不含副檔名）、type（SERVER_JS 或 HTML）、source（完整程式）。只輸出需要修改的檔案，不修改 appsscript.json，不輸出金鑰，不省略程式。另列變更及測試說明。');status('已複製 AI 提示詞')}catch(e){status('複製失敗')}};
+$('clearHistory').onclick=()=>{try{localStorage.removeItem('gasHistoryV1')}catch(e){}$('history').textContent=''};
+
+/* ---------- 版面 ---------- */
+function showTab(k){for(const b of document.querySelectorAll('#tabs button'))b.classList.toggle('on',b.dataset.tab===k);for(const p of document.querySelectorAll('.panel'))p.hidden=p.id!=='p-'+k;window.scrollTo(0,0)}
+for(const b of document.querySelectorAll('#tabs button'))b.onclick=()=>showTab(b.dataset.tab);
+$('goImport').onclick=()=>{if(!data){status('請先載入程式');return}showTab('pend');$('importFiles').click()};
+$('goPaste').onclick=()=>{if(!data){status('請先載入程式');return}showTab('pend');if($('pasteBox').hidden)$('pasteToggle').click();else $('pasteText').focus()};
+function renderOverview(){
+  const mism=curId&&$('sid').value.trim()&&$('sid').value.trim()!==curId;
+  $('stName').textContent=projName()||(curId?'（未命名）':'—');
+  $('stId').textContent=curId?curId.slice(0,12)+'…':'—';
+  $('stAuth').textContent=token?'已連接（唯讀）'+(prepared?'＋可編輯':''):'未連接';
+  $('stFiles').textContent=data?data.files.length:'—';
+  $('stPend').textContent=restorePlan?'還原預覽':String(entries.length);
+  $('stRead').textContent=fmtTime(readAt);
+  $('chipProj').textContent=curId?(projName()||curId.slice(0,10)+'…'):'未載入程式';
+  $('chipAuth').textContent=token?'已連接':'未連接';
+  const n=restorePlan?1:entries.length;$('pendBadge').hidden=!n;$('pendBadge').textContent=n;
+  $('stNote').textContent=mism?'⚠ 輸入的專案與目前已讀取的專案不同；寫入一律以已讀取的專案（'+(projName()||curId.slice(0,10)+'…')+'）為準。':'';
+}
+function renderAll(){renderOverview();renderFiles();if(curFile&&data&&data.files.some(f=>f.name===curFile))openFile(curFile);else{curFile='';$('source').value='';$('fileInfo').textContent='尚未選擇檔案'}pasteTargets();pasteCount();renderPending();updateDraftBar();ui()}
+function ui(){
+  const L=curOp!==0,has=!!data,plan=has?getPlan():null,can=!!(plan&&plan.canWrite);
+  const dis=(id,off)=>{$(id).disabled=L||!!off};
+  for(const id of ['cid','sid','projects','pname','saveProject','removeProject','login','versionPick','deploymentPick','draftOn','draftClearAll','cancelRestore','editSave'])dis(id,0);
+  const vOk=!!(versionState&&versionState.vs.length),dOk=!!(versionState&&versionState.ds.some(d=>d.deploymentConfig&&d.deploymentConfig.versionNumber));
+  dis('listV',!has);dis('viewV',!vOk);dis('versionRestore',!vOk);dis('newV',!has);dis('deployV',!(vOk&&dOk));
+  dis('logout',!token);dis('read',!token);
+  dis('backup',!has);dis('backup2',!has);dis('importBtn',!has);dis('pasteToggle',!has);dis('restoreFile',!has);dis('restorePreview',!has);
+  dis('prepare',!can);
+  $('recover').disabled=L||!lastBackup;
+  dis('verifyBackup',!(prepared&&prepared.dl));
+  $('backupOk').disabled=L||!(prepared&&prepared.dl);
+  dis('write',!(prepared&&editToken&&prepared.dl&&$('backupOk').checked));
+  dis('draftRestore',!(has&&draftInfo));dis('draftClear',!(has&&draftInfo));
+  $('pasteAdd').disabled=L||!has||!$('pasteText').value.trim()||!$('pasteTarget').value;
+  for(const el of document.querySelectorAll('#pendList select,#pendList input,#pendList textarea,#pendList button,#restoreList button,#pasteTarget,#pasteName,#pasteType,#pasteText,#editText,#editCancel'))el.disabled=L;
+  $('candidate').disabled=L||!can;
+  uiSelfTest(L,has);
+  guide();
+}
+$('candidate').onclick=()=>{if(!data)return;const plan=getPlan();if(!plan.canWrite)return;saveBlob('gas-candidate-'+stamp14()+'.json',JSON.stringify({scriptId:curId,files:plan.files},null,2),'application/json')};
+
+/* ---------- 本機自動驗收中心（13 項，使用臨時資料庫，不碰真實草稿） ---------- */
+let testing=false,liveCtx=null,lastTestReport='',lastWriteKind='';
+function uiSelfTest(L,has){
+  $('testRun').disabled=L||testing;$('testCopy').disabled=!lastTestReport;
+  $('liveBtn1').disabled=L||!has;
+  const ready=!!(liveCtx&&liveCtx.base===data&&liveCtx.id===curId&&!entries.length&&!restorePlan);
+  $('liveSaved').disabled=L||!ready;$('liveConsent').disabled=L||!ready;
+  if(!ready){$('liveSaved').checked=false;$('liveConsent').checked=false}
+  $('liveRun').disabled=L||!(ready&&$('liveSaved').checked&&$('liveConsent').checked);
+}
+$('liveSaved').onchange=ui;$('liveConsent').onchange=ui;
+function deleteDb(name){return new Promise(res=>{try{const r=indexedDB.deleteDatabase(name);r.onsuccess=r.onerror=r.onblocked=()=>res()}catch(e){res()}})}
+$('testRun').onclick=async()=>{
+  const op=beginOp();if(!op)return;testing=true;ui();
+  const results=[],t0=new Date(),dbn='gasManagerSelfTest_'+Date.now()+'_'+Math.random().toString(36).slice(2,8);
+  const head='GAS Manager V'+APP_VERSION+' 本機驗收　'+t0.toLocaleString();
+  const paint=()=>{const ok=results.filter(r=>r.ok).length;$('testReport').textContent=head+'\n'+results.map((r,i)=>(i+1)+'. '+(r.ok?'PASS':'FAIL')+' '+r.name+(r.detail?'：'+r.detail:'')).join('\n')+'\n通過 '+ok+' ／ 失敗 '+(results.length-ok)+' ／ 共 '+results.length};
+  const T=async(name,fn)=>{try{if(!await fn())throw Error('結果不符')}catch(e){results.push({name,ok:false,detail:e.message||String(e)});paint();return}results.push({name,ok:true});paint()};
+  const f0=[{name:'appsscript',type:'JSON',source:'{"timeZone":"Asia/Taipei"}'},{name:'Code',type:'SERVER_JS',source:'a\r\nb'},{name:'Index',type:'HTML',source:'<p>x</p>'}];
+  const key='__selftest__A',key2='__selftest__B';
+  try{
+    await T('HTTPS 安全環境',()=>window.isSecureContext===true);
+    await T('必要 DOM 元件',()=>['cid','sid','read','pendList','prepare','write','backup','testReport','liveRun'].every(id=>$(id)));
+    await T('CRLF／LF 正規化',()=>norm('a\r\nb')==='a\nb'&&canonical([{name:'x',type:'SERVER_JS',source:'a\r\nb'}],true)===canonical([{name:'x',type:'SERVER_JS',source:'a\nb'}],true)&&canonical([{name:'x',type:'SERVER_JS',source:'a\r\nb'}],false)!==canonical([{name:'x',type:'SERVER_JS',source:'a\nb'}],false));
+    await T('BUILD 版本偵測',()=>{const v=detectVersions("const BUILD='8.3';");return v.length===1&&v[0].v==='8.3'&&verText("const BUILD='8.2'","const BUILD='8.3'").includes('8.2 → 8.3')});
+    await T('逐行差異演算法',()=>{const d=diffLines('a\nb\nc','a\nx\nc');return d.add===1&&d.del===1&&JSON.stringify(d.rows)===JSON.stringify([['=','a'],['-','b'],['+','x'],['=','c']])});
+    await T('原始碼排序一致性',()=>canonical(f0,false)===canonical([...f0].reverse(),false));
+    await T('SHA-256 標準測試向量',async()=>await sha256('abc')==='ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+    await T('備份竄改可偵測',async()=>{const bk=await makeBackup('TESTID',f0,'t');bk.files[1].source='altered';try{await validateBackup(bk,'TESTID')}catch(e){return /校驗碼不符/.test(e.message)}return false});
+    await T('備份序列化一致',async()=>{const bk=await makeBackup('TESTID',f0,'t');const v=await validateBackup(JSON.parse(JSON.stringify(bk)),'TESTID');return v.note.startsWith('校驗碼相符')});
+    await T('IndexedDB 臨時草稿寫入／讀取',async()=>{await idbRun('readwrite',st=>st.put({scriptId:key,entries:[{n:1}],savedAt:1}),dbn);const r=await idbRun('readonly',st=>st.get(key),dbn);return !!r&&r.entries[0].n===1});
+    await T('IndexedDB 不同鍵隔離',async()=>{await idbRun('readwrite',st=>st.put({scriptId:key2,entries:[{n:2}],savedAt:2}),dbn);const a=await idbRun('readonly',st=>st.get(key),dbn),b=await idbRun('readonly',st=>st.get(key2),dbn);return a.entries[0].n===1&&b.entries[0].n===2});
+    await T('IndexedDB 臨時資料清除',async()=>{await idbRun('readwrite',st=>{st.delete(key);st.delete(key2)},dbn);const a=await idbRun('readonly',st=>st.get(key),dbn),b=await idbRun('readonly',st=>st.get(key2),dbn);await deleteDb(dbn);const left=indexedDB.databases?(await indexedDB.databases()).some(d=>d.name===dbn):false;return a===undefined&&b===undefined&&!left});
+    await T('Google 登入元件載入',()=>!!(window.google&&google.accounts&&google.accounts.oauth2));
+  }catch(e){results.push({name:'驗收程序',ok:false,detail:e.message})}
+  finally{await deleteDb(dbn);paint();lastTestReport=$('testReport').textContent+'\n未驗收：真實 Google 授權、寫入、還原、版本與部署（請用下方 Google 實際驗收）。';$('testReport').textContent=lastTestReport;testing=false;endOp(op);ui()}
+};
+$('testCopy').onclick=async()=>{try{await navigator.clipboard.writeText(lastTestReport);status('已複製驗收報告')}catch(e){status('複製失敗，請手動選取報告文字')}};
+
+/* ---------- Google 一鍵實際驗收（只限全新空白測試專案） ---------- */
+const LIVE_NAME='GAS Manager 測試';
+function isBlankProject(files){return Array.isArray(files)&&files.length===2&&files.some(f=>f.name==='appsscript'&&f.type==='JSON')&&files.some(f=>f.type==='SERVER_JS'&&/^function\s+myFunction\s*\(\s*\)\s*\{\s*\}\s*$/.test(f.source.trim()))}
+$('liveBtn1').onclick=async()=>{
+  if(curOp||!data)return;liveCtx=null;ui();
+  if(projName().trim()!==LIVE_NAME){$('liveReport').textContent='拒絕：專案名稱必須是「'+LIVE_NAME+'」（在「首頁」命名並載入專用空白測試專案）。';return}
+  if(!isBlankProject(data.files)){$('liveReport').textContent='拒絕：專案不是全新空白（只能有 manifest 與 Google 預設的空白 myFunction）。這看起來可能是有內容的專案，不會進行任何測試。';return}
+  if(entries.length||restorePlan){$('liveReport').textContent='請先清空更新清單再驗收。';return}
+  try{const bk=await makeBackup(curId,data.files,LIVE_NAME);saveBlob('GAS-test-original-'+curId.slice(0,6)+'-'+stamp14()+'.json',JSON.stringify(bk,null,2),'application/json');
+    liveCtx={id:curId,base:data,files:data.files.map(f=>({name:f.name,type:f.type,source:f.source})),cs:bk.checksum};
+    $('liveReport').textContent='專案 ID：'+curId+'\n已確認是空白測試專案，原始備份已送出下載。請到「檔案」App 確認存在，再勾選兩個確認項。'}
+  catch(e){$('liveReport').textContent='備份失敗：'+e.message}
+  ui();
+};
+async function liveSequence(c,t,log){
+  let stage='2 讀取原始碼',unknown=false,last='原始狀態（與備份相同）',cur=c.files;
+  const sameLive=async(want)=>{const g=await api(c.id,t);if(!verifyFiles(want,g.files).ok)throw Error('Google 目前內容與預期不一致');return g};
+  const write=async(want,next,label)=>{
+    await sameLive(want);                       // 寫入前再確認：外部若已修改就停止，不強制覆蓋
+    unknown=true;await api(c.id,t,'PUT',next);  // 結果未確認前視為「可能已生效」
+    await sameLive(next);unknown=false;last=label;cur=next;
+  };
+  const T1={name:'GAS_Manager_Test_GS',type:'SERVER_JS',source:'function gasManagerTest(){return 1;}'},T2={name:'GAS_Manager_Test_HTML',type:'HTML',source:'<p>Test</p>'};
+  const s1=[...c.files,T1],s2=[...s1,T2],s3=s2.map(f=>f.name===T1.name?{...f,source:'function gasManagerTest(){return 2;}'}:f);
+  try{
+    stage='2 讀取原始碼';const g0=await api(c.id,t);log('PASS 2 讀取原始碼（'+g0.files.length+' 個檔案）');
+    stage='3 比對備份';if(!verifyFiles(c.files,g0.files).ok)throw Error('Google 內容與剛下載的備份不同（可能已被外部修改），未寫入任何東西');log('PASS 3 與備份一致');
+    stage='4 新增測試 GS';await write(c.files,s1,'已新增測試 GS');log('PASS 4 新增測試 GS，重新讀取比對一致');
+    stage='5 新增測試 HTML';await write(s1,s2,'已新增測試 GS＋HTML');log('PASS 5 新增測試 HTML，重新讀取比對一致');
+    stage='6 重新讀取驗證';{const g=await sameLive(s2);if(!g.files.some(f=>f.name===T1.name)||!g.files.some(f=>f.name===T2.name)||!c.files.every(o=>g.files.some(f=>f.name===o.name&&f.type===o.type)))throw Error('新增檔案或原有檔案不符');}log('PASS 6 新增結果驗證（原有檔案仍在）');
+    stage='7 修改測試 GS';await write(s2,s3,'已修改測試 GS');log('PASS 7 修改測試 GS，重新讀取比對一致');
+    stage='8 確認其他檔案保留';{const g=await sameLive(s3);const keep=c.files.every(o=>{const x=g.files.find(f=>f.name===o.name&&f.type===o.type);return x&&norm(x.source)===norm(o.source)})&&g.files.find(f=>f.name===T2.name);if(!keep)throw Error('其他檔案被改動')}log('PASS 8 其他檔案內容完整保留');
+    stage='9 還原原始碼';await write(s3,c.files,'已還原為原始狀態');log('PASS 9 還原原始碼');
+    stage='10 比對原始備份';{const g=await api(c.id,t);if(!verifyFiles(c.files,g.files).ok)throw Error('還原後與原始備份不一致')}log('PASS 10 還原後與原始備份一致');
+    return true;
+  }catch(e){
+    log('FAIL 階段 '+stage+'：'+e.message);
+    log('最後確認的狀態：'+last+(unknown?'；最後一次寫入結果不明，可能已生效（禁止自動重試）':''));
+    log('安全復原：先到「首頁」重新載入程式確認目前內容；若測試檔還在，到「備份」分頁選剛下載的原始備份，預覽完整還原後再寫入。若 Google 內容已被別處修改，請勿強制覆蓋。');
+    return false;
+  }
+}
+$('liveRun').onclick=()=>{
+  const c=liveCtx;
+  if(curOp||!c||c.base!==data||c.id!==curId||!$('liveSaved').checked||!$('liveConsent').checked||entries.length||restorePlan){$('liveReport').textContent='測試專案或備份狀態已變更，請重新按「①」。';return}
+  if(projName().trim()!==LIVE_NAME||!isBlankProject(data.files)){$('liveReport').textContent='拒絕：專案不符空白測試專案條件。';return}
+  if((prompt('這是一個可清除的獨立空白測試專案嗎？請輸入完整 Script ID 確認：')||'').trim()!==c.id)return;
+  const op=beginOp(AUTH_WAIT_MS,()=>{$('liveReport').textContent+='\n授權逾時，已解除鎖定，未寫入任何東西。'});if(!op)return;
+  liveCtx=null;
+  const lines=['GAS Manager V'+APP_VERSION+' Google 實際驗收　'+new Date().toLocaleString(),'專案 ID：'+c.id];
+  const log=m=>{lines.push(m);$('liveReport').textContent=lines.join('\n')};log('開始：等待 Google 編輯授權…');
+  const finish=async ok=>{
+    lines.push(ok?'結果：Google 原始碼驗收通過。版本建立與部署切換未包含在此測試，須另外驗收。':'結果：驗收未通過。');
+    $('liveReport').textContent=lines.join('\n');
+    endOp(op);clear();status(ok?'實際驗收完成，請重新載入程式':'實際驗收未通過，請重新載入程式確認狀態');
+  };
+  askToken(SC.rw,op,async t=>{
+    try{log('PASS 1 Google 編輯授權');const ok=await liveSequence(c,t,log);await finish(ok)}
+    catch(e){log('FAIL '+e.message);await finish(false)}
+  },m=>{log('FAIL 授權：'+m);endOp(op);ui()});
+};
+$('liveCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('liveReport').textContent);status('已複製實際驗收報告')}catch(e){status('複製失敗，請手動選取報告文字')}};
+
+/* ---------- 情境式指引（只依實際狀態顯示；不執行任何寫入或部署） ---------- */
+const NUM=['①','②','③','④','⑤','⑥'];
+function wState(){
+  const t=$('writeStatus').textContent;
+  if(t.includes('核對成功'))return'ok';
+  if(/^(已停止|未送出寫入|未取得編輯權限|授權逾時|已取消還原|操作內容已變更)/.test(t)||t.includes('寫入結果不明')||t.includes('寫入未生效'))return'fail';
+  return'';
+}
+function stepStates(done,err){let seen=false;return done.map(d=>{if(d)return'done';if(!seen){seen=true;return err?'err':'now'}return'todo'})}
+function renderSteps(host,title,labels,states){
+  host.replaceChildren(h('b',{text:title}),h('div',{class:'steps'},...labels.map((t,i)=>h('span',{class:states[i],text:(states[i]==='done'?'✓ ':'')+NUM[i]+' '+t}))));
+}
+function guide(){
+  const has=!!data,plan=has?getPlan():null,w=wState(),L=curOp!==0;
+  const prep=!!prepared,bk=!!(prepared&&prepared.dl&&$('backupOk').checked);
+  const restoreKind=!!(restorePlan&&String(restorePlan.label).startsWith('備份檔'));
+  // 首頁：下一步
+  let msg,cls='';
+  const reason=$('writeStatus').textContent.split('\n')[0].slice(0,80);
+  if(L)msg='處理中，請稍候…';
+  else if(!token)msg='請先連接 Google。';
+  else if(!has)msg=$('sid').value.trim()?'請按「載入程式」，載入目前程式。':'請選擇要管理的專案（或貼上專案 ID）。';
+  else if(w==='ok'){msg='更新成功：程式已更新。若需要發布，請前往「版本與發布」。';cls='ok'}
+  else if(w==='fail'){msg='更新失敗：'+reason+'。'+(/結果不明|可能已生效/.test(reason)?'請先「載入程式」確認實際內容，不要直接重試。':'請重新載入程式，確認內容後再按「① 檢查更新」。');cls='err'}
+  else if(restorePlan)msg=prep?(bk?'已完成備份確認：可以按「③ 確認更新」。':'尚未備份：請先「② 備份舊程式」，並確認備份檔存在。'):'還原預覽中：請到「更新」確認內容，再按「① 檢查更新」。';
+  else if(!entries.length)msg='程式已載入。可以匯入或貼上 AI 修改好的程式。';
+  else if(plan.pend||plan.bad)msg='有更新項目：請到「更新」確認每一筆的對應。';
+  else if(!plan.canWrite)msg='程式沒有變更，不需要更新。';
+  else if(!prep)msg='有更新項目：確認修改內容後，按「① 檢查更新」。';
+  else if(!prepared.dl)msg='尚未備份：請先按「② 備份舊程式」。';
+  else if(!$('backupOk').checked)msg='請到手機「檔案」App 確認備份存在，並勾選確認。';
+  else msg='已完成備份確認：可以按「③ 確認更新」。';
+  $('homeNext').textContent=msg;$('homeGuide').className='card guide'+(cls?' '+cls:'');
+  // 更新步驟
+  $('stepsUpd').hidden=!!restorePlan;
+  if(!restorePlan){
+    const okU=w==='ok'&&lastWriteKind==='update',d1=entries.length>0,d2=d1&&!plan.pend&&!plan.bad&&plan.canWrite;
+    const done=okU?[1,1,1,1,1,1]:[d1,d2,d1&&d2&&prep,d1&&d2&&bk,false,false].map(Boolean);
+    renderSteps($('stepsUpd'),'更新進度',['加入程式','確認差異','檢查更新','備份舊程式','確認更新','驗證結果'],stepStates(done,w==='fail'&&lastWriteKind==='update'));
+  }
+  // 備份還原步驟
+  const file=!!($('restoreFile').files&&$('restoreFile').files.length),rs=$('restoreStatus').textContent;
+  const okR=w==='ok'&&lastWriteKind==='restore';
+  const restErr=file&&!restoreKind&&!L&&rs!==RESTORE_INIT&&!okR;
+  renderSteps($('stepsBak'),'還原進度',['選擇備份檔案','檢查備份是否正確','預覽還原內容','備份目前程式','確認還原','驗證還原結果'],
+    stepStates(okR?[1,1,1,1,1,1]:[file||restoreKind,restoreKind,restoreKind,restoreKind&&prep&&bk,false,false].map(Boolean),restErr||(w==='fail'&&lastWriteKind==='restore')));
+  // 版本與發布步驟
+  const vs=versionState,vOk=!!(vs&&vs.vs.length),dOk=!!(vs&&vs.ds.some(d=>d.deploymentConfig&&d.deploymentConfig.versionNumber));
+  const pubd=$('vstatus').textContent.startsWith('已發布版本');
+  const v2=vOk&&$('versionPick').value!=='',v3=v2&&dOk&&$('deploymentPick').value!=='';
+  renderSteps($('stepsVer'),'發布進度',['儲存目前版本','選擇要發布的版本','選擇要更新的網站或部署','確認發布','驗證發布結果'],
+    stepStates(pubd?[1,1,1,1,1]:[vOk,v2,v3,false,false].map(Boolean),/不一致/.test($('vstatus').textContent)));
+  // 按鈕停用原因
+  const noChange=plan&&entries.length&&!plan.pend&&!plan.bad&&!plan.canWrite;
+  const W={
+    read:['read',()=>!token?'請先連接 Google。':''],
+    backup:['backup',()=>!has?'請先載入程式。':''],
+    import:['importBtn',()=>!has?'請先載入程式。':''],
+    pasteAdd:['pasteAdd',()=>!has?'請先載入程式。':!$('pasteTarget').value?'請先選擇要更新的目標。':'請先貼上程式碼。'],
+    prepare:['prepare',()=>!has?'請先載入程式。':(!entries.length&&!restorePlan)?'請先匯入或貼上程式。':plan&&plan.pend?'尚有檔案未確認配對。':plan&&plan.bad?'有項目錯誤或衝突，請處理或移除。':noChange?'程式沒有變更，不需要更新。':''],
+    recover:['recover',()=>'請先完成「① 檢查更新」。'],
+    write:['write',()=>!prepared?'請先完成「① 檢查更新」。':!prepared.dl?'請先按「② 備份舊程式」。':!$('backupOk').checked?'請先勾選「已確認備份存在」。':'請先完成「① 檢查更新」。'],
+    restore:['restorePreview',()=>'請先載入程式。'],
+    list:['listV',()=>'請先載入程式。'],
+    view:['viewV',()=>'請先按「連接並查詢版本」。'],
+    new:['newV',()=>'請先載入程式。'],
+    deploy:['deployV',()=>!vs?'請先按「連接並查詢版本」。':!vs.vs.length?'還沒有已儲存的版本，請先「儲存目前版本」。':!vs.ds.length?'此專案尚無既有部署。請到 Apps Script →「部署」→「新增部署」→ 類型選「網頁應用程式」，建立後回來重新查詢。':'目前只有「測試部署」（最新程式），尚無可切換的固定版本部署。請到 Apps Script →「部署」→「新增部署」建立。']
+  };
+  for(const k in W){const el=$('why_'+k),b=$(W[k][0]);const t=(!L&&b&&b.disabled)?W[k][1]():'';el.textContent=t;el.hidden=!t}
+}
+{ // 狀態文字或選單內容改變時同步更新指引
+  let pend=false;const sched=()=>{if(pend)return;pend=true;Promise.resolve().then(()=>{pend=false;guide()})};
+  const mo=new MutationObserver(sched);
+  for(const id of ['writeStatus','vstatus','restoreStatus','status','versionPick','deploymentPick','backupOk'])mo.observe($(id),{childList:true,characterData:true,subtree:true});
+  for(const id of ['sid','restoreFile','pasteTarget','pasteText','backupOk','versionPick','deploymentPick'])$(id).addEventListener(id==='sid'||id==='pasteText'?'input':'change',sched);
+}
+
+/* ---------- 啟動 ---------- */
+$('ver').textContent=APP_VERSION;
+try{$('history').textContent=JSON.parse(localStorage.getItem('gasHistoryV1')||'[]').join('\n')}catch(e){}
+try{const d=JSON.parse(localStorage.getItem(DRAFT_KEY)||'null');draftsOn=!!(d&&d.enabled)}catch(e){}
+$('draftOn').checked=draftsOn;
+listProjects();renderAll();guide();
+</script>
+</body>
+</html>
