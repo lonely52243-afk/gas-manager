@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- 順手 · GAS Manager V2.5 -->
+<!-- 順手 · GAS Manager V2.6 -->
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
@@ -177,12 +177,10 @@ button.frow small{display:block}
   </div>
   <div class="card" id="writeBox">
     <h2>寫入 Google</h2>
-    <button id="prepare" disabled>① 準備更新（授權＋檢查衝突）</button>
-    <button id="recover" class="sec" disabled>② 下載寫入前備份</button>
-    <label class="chk"><input type="checkbox" id="backupOk" disabled><span>我已在手機「檔案」App 確認備份檔確實存在</span></label>
-    <details><summary>選用：選取備份檔做內容驗證</summary><input id="verifyBackup" type="file" disabled></details>
-    <button id="write" class="danger" disabled>③ 確認寫入 Google</button>
-    <pre id="writeStatus" role="status">尚未準備</pre>
+    <button id="write" disabled>確認寫入 Google</button>
+    <pre id="writeStatus" role="status">請先匯入並比對變更</pre>
+    <button id="recover" class="sec" disabled>下載原始碼備份（選用）</button>
+
     <small>寫入只更新原始碼，不會建立版本或部署。若有排程或觸發條件使用最新程式碼，儲存後可能立即生效。</small>
     <button id="candidate" class="sec" disabled>下載合併後完整專案 JSON</button>
     </div>
@@ -236,7 +234,7 @@ button.frow small{display:block}
         1. 設定：填 OAuth 用戶端 ID。<br>
         2. 總覽：選專案 → 授權 → 讀取專案。<br>
         3. 待更新：匯入 AI 產出的檔案或貼上程式碼，確認每筆對應與差異。<br>
-        4. 按「① 準備更新」授權編輯、檢查衝突；「② 下載備份」並確認；「③ 確認寫入」。<br>
+        4. 按「確認寫入 Google」，核對專案後授權。系統會檢查衝突、寫入及重新讀取驗證。需要備份時可先自行下載。<br>
         5. 如需讓使用者端生效，另到「版本」分頁建立版本、切換部署。<br>
         不要把金鑰或密碼放進要給 AI 的程式碼。首次請用測試專案驗收。
       </small>
@@ -254,7 +252,7 @@ button.frow small{display:block}
 </main>
 <script>
 'use strict';
-const APP_VERSION='2.5';
+const APP_VERSION='2.6';
 const $=id=>document.getElementById(id);
 const SC={ro:'https://www.googleapis.com/auth/script.projects.readonly',rw:'https://www.googleapis.com/auth/script.projects',dro:'https://www.googleapis.com/auth/script.deployments.readonly',drw:'https://www.googleapis.com/auth/script.deployments'};
 const API='https://script.googleapis.com/v1/projects/';
@@ -268,7 +266,7 @@ let AUTH_WAIT_MS=180000,FETCH_MS=60000,DIFF_MAXD=800,DIFF_CHUNK=300;
 let token='',data=null,curId='',readAt=null,lastResult='尚無操作';
 let curOp=0,opSeq=0,opTimer=0,epoch=0;
 let entries=[],entrySeq=0,restorePlan=null,planCache=null,editingId=0,curFile='';
-let prepared=null,editToken='',lastBackup=null;
+let writeStage=0;
 let versionState=null,vView=null;
 let draftsOn=false,draftInfo=null,draftSession=true,draftMsg='',draftTimer=0;
 
@@ -733,73 +731,50 @@ $('draftOn').onchange=()=>{
 
 /* ---------- 寫入流程 ---------- */
 function setWS(s){$('writeStatus').textContent=s}
-function invalidateWrite(){epoch++;prepared=null;editToken='';$('backupOk').checked=false;setWS('尚未準備');ui()}
-$('backupOk').onchange=ui;
-$('prepare').onclick=()=>{
+function invalidateWrite(){epoch++;writeStage=0;setWS(entries.length||restorePlan?'請核對變更後再寫入':'請先匯入並比對變更');ui()}
+$('recover').onclick=downloadBackup;
+$('write').onclick=()=>{
+
+
   if(curOp||!data)return;
   const plan=getPlan();
   if(!plan.canWrite){setWS('尚有未確認或有問題的項目，或沒有實質變更，無法寫入');return}
   const id=curId,base=data,key=plan.key,name=projName();
   const list=plan.changes.slice(0,12).map(c=>'・'+c.kind+'：'+c.name).join('\n')+(plan.changes.length>12?'\n…共 '+plan.changes.length+' 項':'');
-  if(!confirm('【確認目前操作專案】\n名稱：'+(name||'（未命名）')+'\nID：'+id+'\n\n'+(plan.kind==='restore'?'完整還原':'更新')+'：'+plan.changes.length+' 項變更\n'+list+'\n\n下一步：Google 編輯授權 → 重新讀取並檢查衝突 → 建立寫入前備份。'))return;
-  const op=beginOp(AUTH_WAIT_MS,()=>setWS('授權逾時，已解除鎖定，請重新按「準備更新」'));if(!op)return;
-  invalidateWrite();const stamp=epoch;setWS('授權中…');
+  if($('sid').value.trim()!==id){setWS('專案已切換，請先重新讀取');return}
+  if(!confirm('【確認寫入 Google】\n專案：'+(name||'（未命名）')+'\nID：'+id+'\n\n'+(plan.kind==='restore'?'完整還原':'更新')+'：'+plan.changes.length+' 項變更\n'+list+'\n\n授權後將檢查衝突並直接寫入，不會自動備份或部署。使用最新程式碼的觸發條件可能立即生效。'))return;
+  if(plan.kind==='restore'&&prompt('完整還原可能刪除檔案。請輸入完整專案 ID 確認：')!==id){setWS('已取消還原');return}
+  const op=beginOp(AUTH_WAIT_MS,()=>setWS('授權逾時，請重新確認寫入'));if(!op)return;
+  const stamp=epoch;
+  const p={id,base,plan,key,live:base.files};
+  const files=plan.files.map(f=>({name:f.name,type:f.type,source:f.source}));
+  const unchanged=()=>op===curOp&&stamp===epoch&&curId===id&&data===base&&$('sid').value.trim()===id&&getPlan().canWrite&&getPlan().key===key;
+  writeStage=1;setWS('正在取得 Google 編輯授權…');
   askToken(SC.rw,op,async t=>{
+    let sent=false;
     try{
-      if(data!==base||curId!==id||stamp!==epoch||getPlan().key!==key)throw Error('授權後操作內容已變更，請重新準備');
-      setWS('重新讀取 Google 最新原始碼…');
+      if(!unchanged())throw Error('操作內容已變更，請重新比對');
+      setWS('正在核對 Google 最新原始碼…');
       const live=await api(id,t);
-      if(op!==curOp||stamp!==epoch)return;
-      if(canonical(live.files)!==canonical(base.files))throw Error('Google 原始碼已在你讀取後變更，已停止。請重新讀取專案並重新比對。');
-      const bk=await makeBackup(id,live.files,name);
-      if(op!==curOp||stamp!==epoch)return;
-      lastBackup={id,name:'gas-before-'+id.slice(0,6)+'-'+stamp14()+'.json',obj:bk,cs:bk.checksum};
-      editToken=t;prepared={id,base,plan:getPlan(),key,live:live.files,dl:false};
-      setWS('檢查通過，未發現衝突。請按「② 下載寫入前備份」，到「檔案」App 確認檔案存在（'+lastBackup.name+'），再勾選確認。');
-    }catch(e){invalidateWrite();setWS('已停止：'+e.message)}
-    finally{endOp(op)}
-  },m=>{endOp(op);setWS('未取得編輯權限：'+m)});
-};
-$('recover').onclick=()=>{
-  if(!lastBackup)return;
-  const txt=JSON.stringify(lastBackup.obj,null,2);saveBlob(lastBackup.name,txt,'application/json');
-  if(prepared&&prepared.id===lastBackup.id){prepared.dl=true;setWS('備份已送出下載：'+lastBackup.name+'（'+fmtN(txt.length)+' 字元，'+lastBackup.obj.fileCount+' 個檔案）。瀏覽器開始下載不等於已保存，請到「檔案」App 確認檔案存在後，勾選確認。')}
-  ui();
-};
-$('verifyBackup').onchange=async()=>{
-  const f=$('verifyBackup').files[0];$('verifyBackup').value='';
-  if(!f||!prepared||!lastBackup)return;
-  try{const j=JSON.parse(await f.text());await validateBackup(j,prepared.id);if(j.checksum!==lastBackup.cs||j.checksumAlg!==lastBackup.obj.checksumAlg)throw Error('這不是本次寫入前備份（校驗碼不同）');$('backupOk').checked=true;setWS('已驗證：選取的備份檔與本次寫入前備份內容一致。')}
-  catch(e){$('backupOk').checked=false;setWS('備份檔驗證失敗：'+e.message)}
-  ui();
+      if(!unchanged())throw Error('專案或變更內容已切換，請重新比對');
+      if(canonical(live.files)!==canonical(base.files))throw Error('Google 原始碼已變更，請重新讀取專案並比對');
+      if(plan.kind!=='restore'&&!live.files.every(f=>files.some(g=>g.name===f.name&&g.type===f.type)))throw Error('一般更新禁止刪除檔案或變更類型');
+      if(!files.some(f=>f.name==='appsscript'&&f.type==='JSON'))throw Error('缺少 manifest');
+      setWS('正在寫入 Google，請勿關閉頁面…');sent=true;
+      await api(id,t,'PUT',files);
+      writeStage=2;setWS('正在重新讀取並驗證…');
+      const verified=await api(id,t);
+      const v=verifyFiles(files,verified.files);
+      if(!v.ok)throw Error('寫入後比對不一致');
+      finishWrite(p,verified.files,v.exact,files.length);
+    }catch(e){
+      if(!sent){invalidateWrite();setWS('未送出寫入：'+e.message)}
+      else await settleUncertain(p,t,files,e.message);
+    }finally{writeStage=0;endOp(op)}
+  },m=>{writeStage=0;endOp(op);setWS('未取得編輯權限：'+m)});
 };
 function verifyFiles(want,got){const ex=canonical(got)===canonical(want);return{ok:ex||canonical(got,true)===canonical(want,true),exact:ex}}
-$('write').onclick=async()=>{
-  if(curOp||!prepared||!editToken||!prepared.dl||!$('backupOk').checked)return;
-  const p=prepared,t=editToken;
-  if(data!==p.base||curId!==p.id||getPlan().key!==p.key){invalidateWrite();setWS('操作內容已變更，已停止，請重新準備');return}
-  const plan=p.plan,restore=plan.kind==='restore';
-  if(!confirm('【確認寫入】\n專案：'+(projName()||'（未命名）')+'\nID：'+p.id+'\n變更：'+plan.changes.length+' 項\n備份：'+lastBackup.name+'\n\n只更新原始碼，不會自動部署。若有排程或觸發條件使用最新程式碼，儲存後可能立即生效。'))return;
-  if(restore&&prompt('完整還原可能刪除檔案。請輸入完整專案 ID 確認：')!==p.id){setWS('已取消還原');return}
-  const op=beginOp();if(!op)return;
-  let sent=false;const files=plan.files.map(f=>({name:f.name,type:f.type,source:f.source}));
-  try{
-    setWS('寫入前最後檢查 Google 原始碼…');
-    const live=await api(p.id,t);
-    if(canonical(live.files)!==canonical(p.live))throw Error('Google 原始碼在備份後又發生變更，已停止，請重新準備');
-    if(!restore&&!live.files.every(f=>files.some(g=>g.name===f.name&&g.type===f.type)))throw Error('一般更新禁止刪除檔案或變更類型');
-    if(!files.some(f=>f.name==='appsscript'&&f.type==='JSON'))throw Error('缺少 manifest');
-    sent=true;setWS('寫入中…請勿關閉頁面');
-    await api(p.id,t,'PUT',files);
-    const verified=await api(p.id,t);
-    const v=verifyFiles(files,verified.files);
-    if(!v.ok)throw Error('寫入後比對不一致');
-    finishWrite(p,verified.files,v.exact,files.length);
-  }catch(e){
-    if(!sent){invalidateWrite();setWS('未送出寫入：'+e.message)}
-    else await settleUncertain(p,t,files,e.message);
-  }finally{endOp(op)}
-};
+
 function finishWrite(p,liveFiles,exact,n){
   const id=p.id,plan=p.plan;
   clearVersions();clearPending();data={scriptId:id,files:liveFiles,meta:data?.meta};curId=id;readAt=Date.now();planCache=null;
@@ -817,9 +792,9 @@ async function settleUncertain(p,t,files,why){
     if(v.ok){finishWrite(p,live.files,v.exact,files.length);setWS('重新讀取確認：寫入已生效且內容一致。（原錯誤：'+why+'）');status('寫入成功（中途錯誤，重新讀取已確認生效）');return}
     clearVersions();clearPending();data={scriptId:p.id,files:live.files,meta:data?.meta};curId=p.id;readAt=Date.now();planCache=null;renderAll();
     if(canonical(live.files)===canonical(p.live)){setWS(msg+'已重新讀取：Google 內容維持寫入前原狀，寫入未生效。可重新準備後再試。');status('寫入未生效，Google 內容維持原狀')}
-    else{status('寫入結果不明：Google 內容與預期不符，請檢查');setWS(msg+'已重新讀取：Google 內容與寫入前、預期結果都不同，請到 Apps Script 檢查，並用寫入前備份「'+lastBackup.name+'」比對。')}
+    else{status('寫入結果不明：Google 內容與預期不符，請檢查');setWS(msg+'已重新讀取：Google 內容與寫入前、預期結果都不同，請到 Apps Script 檢查。')}
   }catch(e2){
-    clear();setWS(msg+'重新讀取也失敗（'+e2.message+'）。請先重新讀取專案確認實際狀態，不要直接重試；寫入前備份：'+lastBackup.name);status('寫入結果不明，且重新讀取失敗，請先重新讀取專案')
+    clear();setWS(msg+'重新讀取也失敗（'+e2.message+'）。請先重新讀取專案確認實際狀態，不要直接重試。');status('寫入結果不明，且重新讀取失敗，請先重新讀取專案')
   }
 }
 
@@ -944,7 +919,7 @@ function renderOverview(){
   const mism=curId&&$('sid').value.trim()&&$('sid').value.trim()!==curId;
   $('stName').textContent=projName()||(curId?'（未命名）':'—');
   $('stId').textContent=curId?curId.slice(0,12)+'…':'—';
-  $('stAuth').textContent=token?'已授權（唯讀）'+(prepared?'＋編輯':''):'未授權';
+  $('stAuth').textContent=token?'已授權（唯讀）'+(writeStage?'＋編輯中':''):'未授權';
   $('stFiles').textContent=data?data.files.length:'—';
   $('stPend').textContent=restorePlan?'還原預覽':String(entries.length);
   $('stRead').textContent=fmtTime(readAt);
@@ -960,11 +935,12 @@ function ui(){
   for(const id of ['cid','sid','projects','pname','saveProject','removeProject','login','listV','versionPick','viewV','versionRestore','newV','deploymentPick','deployV','draftOn','draftClearAll','cancelRestore','editSave'])dis(id,0);
   dis('logout',!token);dis('read',!token);
   dis('backup',!has);dis('backup2',!has);dis('importBtn',!has);dis('pasteToggle',!has);dis('restoreFile',!has);dis('restorePreview',!has);
-  dis('prepare',!can);
-  $('recover').disabled=L||!lastBackup;
-  dis('verifyBackup',!(prepared&&prepared.dl));
-  $('backupOk').disabled=L||!(prepared&&prepared.dl);
-  dis('write',!(prepared&&editToken&&prepared.dl&&$('backupOk').checked));
+  dis('recover',!has||$('sid').value.trim()!==curId);
+  dis('write',!can||$('sid').value.trim()!==curId);
+
+
+
+
   $('candidate').disabled=!can;
   dis('draftRestore',!(has&&draftInfo));dis('draftClear',!(has&&draftInfo));
   $('pasteAdd').disabled=L||!has||!$('pasteText').value.trim()||!$('pasteTarget').value;
@@ -7317,7 +7293,7 @@ const css=`:root{--navy:#193b5e;--ink:#182d43;--muted:#5d7084;--line:#dbe5ee;--p
  E('g2Find').onclick=renderSearch;E('g2Clear').onclick=()=>{E('g2Query').value='';renderSearch()};let timer;E('g2Query').oninput=()=>{clearTimeout(timer);timer=setTimeout(renderSearch,200)};E('g2HomeSearch').onclick=()=>{E('g2Query').value=E('g2HomeQuery').value;showTab('assist')};
  const origStatus=status;status=function(s){origStatus(s);connectStatus.textContent=String(s);if(/^401\b/.test(String(s))){token='';connectStatus.textContent='Google 授權已過期，請再按一次連接 Google。';}else if(/^403\b/.test(String(s))&&/script.googleapis.com|SERVICE_DISABLED|has not been used|disabled/i.test(String(s))){const n=cid.value.match(/^(\d+)-/)?.[1];connectStatus.append(h('a',{href:'https://console.cloud.google.com/apis/library/script.googleapis.com'+(n?'?project='+n:''),target:'_blank',rel:'noopener',text:' 前往 Apps Script API 設定 ↗'}));}};
  let searchProject='';const origRender=renderAll;renderAll=function(){origRender();if(data){E('g2ProjectName').textContent=projName()||curId;connect.open=false;}else{E('g2ProjectName').textContent='尚未連接';connect.open=true;}if(searchProject&&searchProject!==curId){E('g2Query').value='';E('g2HomeQuery').value='';}searchProject=curId;if(!sp.hidden)renderSearch();};
- const origUi=ui;ui=function(){origUi();const mism=!!data&&E('sid').value.trim()!==curId;connectButton.disabled=!!curOp;proxy.disabled=!!curOp;E('g2Find').disabled=!!curOp||mism;if(mism){for(const id of ['prepare','write','restorePreview','newV','deployV','versionRestore'])E(id).disabled=true;}};
+ const origUi=ui;ui=function(){origUi();const mism=!!data&&E('sid').value.trim()!==curId;connectButton.disabled=!!curOp;proxy.disabled=!!curOp;E('g2Find').disabled=!!curOp||mism;if(mism){for(const id of ['write','restorePreview','newV','deployV','versionRestore'])E(id).disabled=true;}};
  function homeState(){const s=window.gm2Run?.state();const mism=data&&E('sid').value.trim()!==curId;E('g2ProjectName').textContent=data?projName()||curId:'尚未連接';E('g2HomeState').textContent=curOp?'正在處理，請查看目前操作狀態':mism?'已選擇不同專案，請重新讀取':!data?'先連接 Google 並讀取專案':!s?.installed?'尚未安裝遠端服務；仍可搜尋與管理原始碼':s?.issue==='nosheet'?'已寫入服務程式；請到 Apps Script 安裝背景服務':s?.issue==='stale'?'新服務設定尚未套用；請到「執行」頁套用':!s?.connected?'已載入服務程式；請連接管理試算表':!s?.verified?'管理表已連線，待連線驗收':'服務已通過連線驗收';E('g2HomeNext').textContent=!data||mism?'連線／選擇專案':!s?.installed?'設定執行服務':!s?.connected?'連接執行服務':!s?.verified?'完成連線測試':'執行函式';E('g2HomeNext').disabled=!!curOp;}
  E('g2Switch').onclick=()=>{if(curOp)return;connect.open=true;connect.scrollIntoView({block:'center'});};
  E('g2HomeNext').onclick=()=>{if(!data||E('sid').value.trim()!==curId){connect.open=true;connect.scrollIntoView({block:'center'});}else{showTab('run');E('g16Health')?.scrollIntoView({block:'center'})}};
@@ -7335,7 +7311,7 @@ let preflightId='',queueTitle='',heartbeatOK=false;let installIssue='',staleCfg=
 const header=['jobId','batchId','projectId','function','requestedAt','status','startedAt','finishedAt','result','logger','riskAck','configId','cancelRequest'];
 const nav=document.querySelector('#tabs'),b=h('button',{'data-tab':'run',text:'執行'});nav.insertBefore(b,nav.querySelector('[data-tab="ver"]')||null);nav.style.gridTemplateColumns='repeat('+nav.children.length+',minmax(0,1fr))';
 const p=h('section',{id:'p-run',class:'panel',hidden:true});p.innerHTML=`<div class="card"><h2>執行程式</h2><b id="g16Project"></b><pre id="g16Health">尚未連接</pre><button class="sec" id="g16Reconnect">重新連接 Google</button><small id="g16Status" role="status">請先設定自動執行服務。</small></div>
-<div class="card"><details id="g16Setup" open><summary>首次設定／調整允許執行的函式</summary><small>① 建立管理試算表（只需一次）<br>② 選擇允許執行的函式<br>③ 加入更新清單或下載程式<br>④ 安裝服務並重新載入<br>⑤ 連接 Google，執行連線測試。<br><br>所有專案可共用同一張私人管理試算表。每個專案只需安裝自己的執行服務。不要使用正式資料表或共用給其他人。</small><p><a href="https://sheets.google.com/create" target="_blank" rel="noopener">建立管理用試算表</a></p><label>管理試算表網址或 ID<input id="g16Queue" autocomplete="off" spellcheck="false"></label><button class="sec" id="g16Save">儲存管理表設定</button><small>只開放你已閱讀程式並確認影響的無參數函式。若函式更新後用途改變，請重新審查開放清單。未開放的函式不能執行；不依名稱猜測風險。</small><input id="g16ReviewSearch" placeholder="搜尋要開放的函式"><div id="g16Review" class="flist" style="max-height:300px"></div><button id="g16Stage" hidden>加入更新清單（不用下載）</button><button class="sec" id="g16Generate">下載設定好的執行程式</button><small>在原管理工具新增或更新同名 GASManagerRunner.gs，備份後寫入。首次在目標 Apps Script 手動執行 gm16Install 並授權；如果改了開放清單，也須重新執行安裝。若已有舊版 gm14Worker，先在舊版執行 gm14Uninstall。</small><button class="sec" id="g16Connect">連接管理試算表</button></details></div>
+<div class="card"><details id="g16Setup" open><summary>首次設定／調整允許執行的函式</summary><small>① 建立管理試算表（只需一次）<br>② 選擇允許執行的函式<br>③ 加入更新清單或下載程式<br>④ 安裝服務並重新載入<br>⑤ 連接 Google，執行連線測試。<br><br>所有專案可共用同一張私人管理試算表。每個專案只需安裝自己的執行服務。不要使用正式資料表或共用給其他人。</small><p><a href="https://sheets.google.com/create" target="_blank" rel="noopener">建立管理用試算表</a></p><label>管理試算表網址或 ID<input id="g16Queue" autocomplete="off" spellcheck="false"></label><button class="sec" id="g16Save">儲存管理表設定</button><small>只開放你已閱讀程式並確認影響的無參數函式。若函式更新後用途改變，請重新審查開放清單。未開放的函式不能執行；不依名稱猜測風險。</small><input id="g16ReviewSearch" placeholder="搜尋要開放的函式"><div id="g16Review" class="flist" style="max-height:300px"></div><button id="g16Stage" hidden>加入更新清單（不用下載）</button><button class="sec" id="g16Generate">下載設定好的執行程式</button><small>在原管理工具新增或更新同名 GASManagerRunner.gs，核對後寫入。首次在目標 Apps Script 手動執行 gm16Install 並授權；如果改了開放清單，也須重新執行安裝。若已有舊版 gm14Worker，先在舊版執行 gm14Uninstall。</small><button class="sec" id="g16Connect">連接管理試算表</button></details></div>
 <div class="card"><h2>選擇要執行的項目</h2><small>首次只執行「連線測試」。正常結束不代表驗收通過。</small><input id="g16Search" placeholder="搜尋中文用途或函式"><div class="flist" id="g16List"></div><div class="row"><button class="sec" id="g16All">選取唯讀測試</button><button class="sec" id="g16None">清除選取</button></div><div class="row"><button class="sec" id="g16PresetSave">儲存常用組合</button><button class="sec" id="g16PresetLoad">載入常用組合</button></div><button id="g16Send">開始執行</button><small>服務約每五分鐘檢查一次，每次處理一項。網頁關閉後仍可執行；實際時間以 Google 為準。</small></div>
 <div class="card"><h2>執行結果</h2><div class="row"><button class="sec" id="g16Refresh">更新結果</button><button class="sec" id="g16Cancel">要求取消等待工作</button></div><pre id="g16Summary">尚無報告</pre><details><summary>完整執行紀錄</summary><pre id="g16Output"></pre></details><button id="g16Copy">複製報告給 AI</button><div class="row"><button class="sec" id="g16Txt">下載 TXT</button><button class="sec" id="g16Json">下載 JSON</button></div><small>報告可能包含敏感資料，貼給 Claude 或 ChatGPT 前請先檢查。</small></div><div class="card"><h2>最近執行紀錄</h2><div id="g16History"></div><button class="sec" id="g16Resolve" hidden>已人工核對前次送出結果</button></div>`;document.querySelector('main').append(p);
 const home=E('p-ov'),homeCard=h('div',{class:'card'});homeCard.innerHTML='<h2>執行與測試</h2><pre id="g16HomeNext">載入程式後即可開始設定。</pre><div class="row"><button id="g16HomeRun">執行測試</button><button class="sec" id="g16HomeReport">查看結果</button></div>';if(home){const g=E('homeGuide');if(g)g.after(homeCard);else home.append(homeCard);}
@@ -7359,7 +7335,7 @@ E('g16Save').onclick=()=>{try{saveQueue();status16('管理表已儲存，所有�
 function buildRunner(){if(!data||!curId||busy||curOp)throw Error('請先載入專案');const q=saveQueue();if(!data.meta||data.meta.scriptId!==curId)throw Error('請回首頁重新讀取並核對專案身分');if(preflightId!==curId+'|'+q)throw Error('請先按「檢查管理資料庫」');const missing=gm2MissingScopes();if(missing.length)throw Error('專案明列授權範圍但缺少：'+missing.join('、')+'；請在 Apps Script 審查並補齊，再重新載入。');const valid=new Set(candidates().map(x=>x.name)),functions=Object.values(review).filter(f=>valid.has(f.name)).map(f=>({name:f.name,label:String(f.label||f.name).slice(0,80),risk:Number(f.risk)}));if(functions.some(f=>!Number.isInteger(f.risk)||f.risk<0||f.risk>2))throw Error('風險分類不符');const old=data.files.find(f=>f.name==='GASManagerRunner');if(old&&old.type!=='SERVER_JS')throw Error('同名檔案類型不同，請先查核');if(old&&!old.source.includes('GM16_CONFIG')&&!old.source.includes('GM14_QUEUE_ID'))throw Error('同名檔案不是已知執行模組，請先人工比對');if(old&&old.source.includes('GM14_QUEUE_ID')&&!confirm('舊版執行模組存在。請先在舊程式執行 gm14Uninstall，確認已移除舊排程，再繼續。'))return null;if(!confirm('確認目前專案與下列函式均已人工審查，允許遠端執行？\n「唯讀」代表你已確認：此函式及它呼叫的所有函式，都不會寫入資料、指令碼屬性、快取、不會建立或刪除排程，也不會大量呼叫外部 API（會耗用額度或可能被限流的請選「額度」）。\n'+(functions.map(f=>f.name+'：'+['唯讀','額度','修改'][f.risk]).join('\n')||'僅安裝內建連線測試與唯讀排程清點')))return null;const c={projectId:curId,queueId:q,configId:crypto.randomUUID(),functions,triggerAudit:true,reviewDigest:reviewDigest()};return TEMPLATE.replace('__CONFIG__',()=>JSON.stringify(c)).replace('__CALLS__',()=>functions.map(f=>JSON.stringify(f.name)+':()=>'+f.name+'()').join(',\n'));}
 E('g16Generate').onclick=()=>{try{const src=buildRunner();if(!src)return;saveBlob('GASManagerRunner.gs',src,'text/plain');status16('已下載執行程式。請新增或更新同名檔，執行 gm16Install，再重新載入專案。')}catch(e){status16(e.message)}};
 const canStage=typeof mkEntry==='function'&&typeof setMode==='function'&&typeof touch==='function'&&typeof entries!=='undefined';E('g16Stage').hidden=!canStage;
-E('g16Stage').onclick=()=>{if(!canStage)return;try{if(restorePlan)throw Error('還原預覽中，請先完成或取消');if(entries.some(e=>e.name==='GASManagerRunner'||e.file==='GASManagerRunner'||e.newName==='GASManagerRunner'))throw Error('更新清單已有執行模組，請先處理');const src=buildRunner();if(!src)return;const e=mkEntry({kind:'paste',src:'GAS Manager 執行服務',name:'GASManagerRunner',type:'SERVER_JS',source:src});if(data.files.some(f=>f.name==='GASManagerRunner'))setMode(e,'f:GASManagerRunner');else{setMode(e,'new');e.newName='GASManagerRunner'}entries.push(e);touch();showTab('pend');status('已加入執行服務，尚未寫入。請依更新流程備份、確認並寫入，再到 Apps Script 執行 gm16Install。')}catch(e){status16(e.message)}};
+E('g16Stage').onclick=()=>{if(!canStage)return;try{if(restorePlan)throw Error('還原預覽中，請先完成或取消');if(entries.some(e=>e.name==='GASManagerRunner'||e.file==='GASManagerRunner'||e.newName==='GASManagerRunner'))throw Error('更新清單已有執行模組，請先處理');const src=buildRunner();if(!src)return;const e=mkEntry({kind:'paste',src:'GAS Manager 執行服務',name:'GASManagerRunner',type:'SERVER_JS',source:src});if(data.files.some(f=>f.name==='GASManagerRunner'))setMode(e,'f:GASManagerRunner');else{setMode(e,'new');e.newName='GASManagerRunner'}entries.push(e);touch();showTab('pend');status('已加入執行服務，尚未寫入。請依更新流程確認寫入，再到 Apps Script 執行 gm16Install。')}catch(e){status16(e.message)}};
 const scope='https://www.googleapis.com/auth/spreadsheets';
 function url(range,suffix=''){return 'https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(queue())+'/values/'+encodeURIComponent("'GM16_"+curId+"'!"+range)+suffix;}
 async function sheet(range,suffix='',body,method='POST'){return fetchJ(url(range,suffix),{method:body?method:'GET',headers:{Authorization:'Bearer '+auth,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})})}
@@ -7492,7 +7468,7 @@ function summarize(r){const raw=String(r.result||'');
  if(Array.isArray(v))return '回傳陣列，共 '+v.length+' 筆';
  if(v===null||v===undefined)return '回傳空值';
  return '回傳：'+String(v).slice(0,140)}
-report=function(){return{format:'gas-manager-test-report',version:'2.5',timezone:'Asia/Taipei',project:batch?.project||'',projectId:batch?.projectId||'',batchId:batch?.id||'',submittedAt:batch?.time||'',submittedAtTW:tw(batch?.time),sourceSnapshot:batch?.sourceSnapshot||null,sourceVersions:batch?.sourceVersions||[],note:'來源版本是送出時的快照，不保證實際執行時版本。EXECUTED 僅表示正常結束；請依原始紀錄判讀。waitMs 是等待背景服務排程的時間，不是程式速度；execMs 才是函式實際耗時。Logger 可能不含 console。',results:results.map(r=>{const t=jobTimes(r);return{...r,label:labelOf(r.function),risk:riskOf(r.function),summary:summarize(r),requestedAtTW:tw(r.requestedAt||batch?.time),startedAtTW:tw(r.startedAt),finishedAtTW:tw(r.finishedAt),waitMs:Number.isFinite(t.wait)?t.wait:null,execMs:Number.isFinite(t.exec)?t.exec:null}})}};
+report=function(){return{format:'gas-manager-test-report',version:'2.6',timezone:'Asia/Taipei',project:batch?.project||'',projectId:batch?.projectId||'',batchId:batch?.id||'',submittedAt:batch?.time||'',submittedAtTW:tw(batch?.time),sourceSnapshot:batch?.sourceSnapshot||null,sourceVersions:batch?.sourceVersions||[],note:'來源版本是送出時的快照，不保證實際執行時版本。EXECUTED 僅表示正常結束；請依原始紀錄判讀。waitMs 是等待背景服務排程的時間，不是程式速度；execMs 才是函式實際耗時。Logger 可能不含 console。',results:results.map(r=>{const t=jobTimes(r);return{...r,label:labelOf(r.function),risk:riskOf(r.function),summary:summarize(r),requestedAtTW:tw(r.requestedAt||batch?.time),startedAtTW:tw(r.startedAt),finishedAtTW:tw(r.finishedAt),waitMs:Number.isFinite(t.wait)?t.wait:null,execMs:Number.isFinite(t.exec)?t.exec:null}})}};
 reportText=function(){return '【順手｜GAS Manager AI 測試報告】\n請查核實際結果、根因及下一步，不做無關優化。時間皆為台灣時間。\n'+JSON.stringify(report(),null,2)};
 output=function(){E('g16Summary').textContent=batch?results.map(r=>labelOf(r.function)+'：'+statusWord(r)).join('\n'):'尚無報告';E('g16Output').textContent=batch?reportText():'';renderCards();locks()};
 E('g16Summary').classList.add('g2hide');
@@ -7639,7 +7615,7 @@ let adjustMode=false,lastStage='',lastLayoutSig='',lastDataRef=null,pendingActio
 function runnerPendingInList(){return typeof entries!=='undefined'&&entries.some(e=>e.name==='GASManagerRunner'||e.file==='GASManagerRunner'||e.newName==='GASManagerRunner')}
 function setupStage(){const c=installed(),qOK=preflightId===curId+'|'+queue();if(!data)return 'home';if(!c)return qOK?'review':'queue';if(installIssue==='stale')return 'apply';if(installIssue==='nosheet'||installIssue==='config')return 'install';if(!auth||!readyConfig)return 'connect';if(!heartbeatOK)return 'heartbeat';if(!verified)return 'verify';return 'ready'}
 function stateLine(){const st=setupStage();return {home:'請先在首頁連接並載入專案。',queue:'尚未設定執行服務：先設定管理試算表。',review:'管理資料庫已確認：勾選允許執行的函式，加入更新清單。',install:'服務程式已寫入，但背景服務尚未安裝：請在 Apps Script 執行 gm16Install。',apply:'服務設定已更新，尚未套用。',connect:'服務程式已寫入：連接並檢查背景服務狀態。',heartbeat:'已連接，但背景服務沒有近期回應。',verify:'已連接：下一步送出連線測試。',ready:'背景服務正常，可執行已開放的函式。'}[st]}
-function stageHint(st){const lead=runnerPendingInList()?'更新清單已有執行服務，請先到「程式→更新」備份並寫入。':'';return lead||{home:'先回首頁連接 Google 並讀取專案。',queue:'設定管理試算表：貼上私人試算表網址，按「檢查管理資料庫」（多個專案可共用）。',review:'勾選允許遠端執行的函式（可不勾，只安裝連線測試與排程清點），再按「加入程式更新清單」。',install:'背景服務尚未安裝：開啟 Apps Script，選 gm16Install → 執行 → 授權，完成後按「連接並檢查」。不要按部署。',apply:'新增或調整開放函式後，只需按「套用新設定」，不必重新安裝。',connect:'服務程式已寫入：按「連接並檢查」確認背景服務狀態。尚未安裝時，才需開啟 Apps Script 執行 gm16Install。',heartbeat:'背景服務超過 16 分鐘沒有回應：請確認 Apps Script 觸發條件有 gm16Worker，或重新執行 gm16Install。',verify:'已連接：勾選「連線測試」並按「開始執行」，約 5 分鐘內完成。',ready:''}[st]}
+function stageHint(st){const lead=runnerPendingInList()?'更新清單已有執行服務，請先到「程式→更新」確認寫入。':'';return lead||{home:'先回首頁連接 Google 並讀取專案。',queue:'設定管理試算表：貼上私人試算表網址，按「檢查管理資料庫」（多個專案可共用）。',review:'勾選允許遠端執行的函式（可不勾，只安裝連線測試與排程清點），再按「加入程式更新清單」。',install:'背景服務尚未安裝：開啟 Apps Script，選 gm16Install → 執行 → 授權，完成後按「連接並檢查」。不要按部署。',apply:'新增或調整開放函式後，只需按「套用新設定」，不必重新安裝。',connect:'服務程式已寫入：按「連接並檢查」確認背景服務狀態。尚未安裝時，才需開啟 Apps Script 執行 gm16Install。',heartbeat:'背景服務超過 16 分鐘沒有回應：請確認 Apps Script 觸發條件有 gm16Worker，或重新執行 gm16Install。',verify:'已連接：勾選「連線測試」並按「開始執行」，約 5 分鐘內完成。',ready:''}[st]}
 function g25Layout(){const st=setupStage();const showAll=st==='ready'&&S.open;const sig=[st,adjustMode,S.open,installIssue,!!staleCfg,!!batch,runnerPendingInList()].join('|');if(sig===lastLayoutSig)return;lastLayoutSig=sig;
  if(st!==lastStage){lastStage=st;adjustMode=false;if(st==='ready')S.open=false;else if(st!=='home')S.open=true;if(Date.now()-lastActAt>3000||st==='ready')E('g16Status').textContent=stateLine()}
  gQ.hidden=!(st==='queue'||showAll);gR.hidden=!(st==='review'||showAll||adjustMode);gA.hidden=st!=='apply';
@@ -7663,7 +7639,7 @@ locks=function(){lockOrig();g25Layout();const st=setupStage(),c=installed();
  if(data!==lastDataRef){lastDataRef=data;if(!(Date.now()-lastActAt<3000))E('g16Status').textContent=stateLine();for(const id of['g25nStage','g25nGen'])note(id,'')}
  E('g16Stage').disabled=E('g16Stage').disabled||false};
 const stageClick=E('g16Stage').onclick;
-E('g16Stage').onclick=function(){if(runnerPendingInList()){showTab('pend');note('g25nStage','更新清單已有執行服務：請在「更新程式」頁備份並寫入。','warn');return}const before=entries.length;stageClick.call(this);if(entries.length>before&&runnerPendingInList()){note('g25nStage','✓ 已加入更新清單，尚未寫入。依「更新程式」頁的步驟備份、確認、寫入；寫入完成後回到「執行」頁繼續。','ok')}};
+E('g16Stage').onclick=function(){if(runnerPendingInList()){showTab('pend');note('g25nStage','更新清單已有執行服務：請在「更新程式」頁確認寫入。','warn');return}const before=entries.length;stageClick.call(this);if(entries.length>before&&runnerPendingInList()){note('g25nStage','✓ 已加入更新清單，尚未寫入。依「更新程式」頁的步驟確認寫入；寫入完成後回到「執行」頁繼續。','ok')}};
 const genClick=E('g16Generate').onclick;E('g16Generate').onclick=function(){genClick.call(this)};
 
 /* ---------- 排程清點頁（11、12、17、20） ---------- */
@@ -7715,7 +7691,7 @@ triggerReport=function(){if(!triggerSnapshot||triggerSnapshotKey!==triggerKey()|
  const svc=trig.filter(t=>t.executionService).length;
  const defined=scan.found.map(x=>({handler:x.handler,installer:x.installer,file:x.file,line:x.line,installed:counts.has(x.handler)}));
  const row=auditRows().filter(r=>{try{return g25Parse(r[8]).capturedAt===triggerSnapshot.capturedAt}catch{return false}}).pop();const jt=row?jobTimes({requestedAt:row[4],startedAt:row[6],finishedAt:row[7]}):null;
- return {format:'gas-manager-trigger-report',version:'2.5',timezone:'Asia/Taipei',project:projName(),projectId:curId,configId:triggerSnapshot.configId,capturedAt:triggerSnapshot.capturedAt,capturedAtTW:tw(triggerSnapshot.capturedAt),scope:'執行服務擁有者可見的已安裝觸發條件；不代表所有其他帳號的排程',total:triggerSnapshot.triggers.length,projectTotal:triggerSnapshot.triggers.length-svc,executionServiceTriggers:svc,duplicates:[...counts].filter(x=>x[1]>1).map(([handler,count])=>({handler,count,note:'同名多筆不一定是錯誤，確認用途前不要刪除'})),triggers:trig,
+ return {format:'gas-manager-trigger-report',version:'2.6',timezone:'Asia/Taipei',project:projName(),projectId:curId,configId:triggerSnapshot.configId,capturedAt:triggerSnapshot.capturedAt,capturedAtTW:tw(triggerSnapshot.capturedAt),scope:'執行服務擁有者可見的已安裝觸發條件；不代表所有其他帳號的排程',total:triggerSnapshot.triggers.length,projectTotal:triggerSnapshot.triggers.length-svc,executionServiceTriggers:svc,duplicates:[...counts].filter(x=>x[1]>1).map(([handler,count])=>({handler,count,note:'同名多筆不一定是錯誤，確認用途前不要刪除'})),triggers:trig,
   sourceComparison:{basis:'目前載入的原始碼，可能與清點當時版本不同；未安裝候選不等於必須安裝',definedInSource:defined,literalCandidatesNotInstalled:scan.found.filter(x=>!counts.has(x.handler)),installedWithoutLiteralDefinition:[...counts.keys()].filter(k=>!isService(k)&&!scan.found.some(x=>x.handler===k)),dynamicCalls:scan.dynamic,unparsedFiles:scan.parseErrors},
   task:jt?{status:'EXECUTED',submittedAtTW:tw(row[4]),startedAtTW:tw(row[6]),finishedAtTW:tw(row[7]),waitMs:Number.isFinite(jt.wait)?jt.wait:null,execMs:Number.isFinite(jt.exec)?jt.exec:null}:null,
   limitations:['不提供實際設定頻率、上次執行時間或成功率（Apps Script 觸發條件清單沒有這些資料）','只看得到執行服務擁有者建立的觸發條件','同名多筆可能有意設置，不應直接刪除','原始碼比對僅涵蓋可辨識的 ScriptApp.newTrigger 常值呼叫，不能判定所有缺漏']}};
@@ -7743,7 +7719,7 @@ async function projectState(){const idx=gm2Index(),c=installed(),nowT=Date.now()
  const rep=triggerReport(),live=!!lastRowsAt&&auth;
  const executedHere=new Set((lastRows||[]).filter(r=>r[2]===curId&&r[5]==='EXECUTED'&&c&&r[11]===c.configId).map(r=>r[3]));
  const open=(c?[{name:'gasManagerPing',label:'連線測試',risk:0},{name:'gasManagerTriggerAudit',label:'排程清點（唯讀）',risk:0},...c.functions]:[]);
- return{format:'shunshou-project-state',version:'2.5',generatedAtTW:tw(nowT),timezone:'Asia/Taipei',tool:{name:'順手 / GAS Manager',version:APP_VERSION},
+ return{format:'shunshou-project-state',version:'2.6',generatedAtTW:tw(nowT),timezone:'Asia/Taipei',tool:{name:'順手 / GAS Manager',version:APP_VERSION},
   dataFreshness:{說明:'下列每一區塊都是「取得當下」的快照，不是即時資料；請以各自的時間判斷新舊。',googleSourceReadAtTW:tw(readAt),googleSourceAgeMinutes:Math.round((nowT-readAt)/60000),serviceStateReadAtTW:lastRowsAt?tw(lastRowsAt):'本次尚未連接管理表，服務狀態資料不存在',serviceStateAgeMinutes:lastRowsAt?Math.round((nowT-lastRowsAt)/60000):null},
   project:{name:projName(),scriptId:curId,boundSpreadsheetId:data.meta?.parentId||null},
   googleActual:{區塊:'實際 Google 狀態（讀取時間見 dataFreshness）',source:{fileCount:files.length,files,checksum:cs,functionCount:idx.length,remoteEligibleFunctions:idx.filter(f=>f.eligible).length,note:'不含原始碼全文；需要某檔內容請向使用者索取。'},
@@ -7801,7 +7777,7 @@ const context=h('div',{class:'g24context'},h('div',{id:'g24Path',text:'首頁'})
 const sub=h('nav',{class:'g24sub g24group',hidden:true,'aria-label':'分類功能'});main.prepend(sub);
 const groups={ov:'ov',assist:'files',files:'files',pend:'files',run:'run',schedule:'schedule',bak:'set',ver:'set',set:'set'};
 const titles={ov:'首頁',assist:'搜尋與 AI 指令',files:'程式檔案',pend:'更新程式',run:'執行函式',schedule:'排程清點',bak:'備份與還原',ver:'版本與部署',set:'專案設定'};
-const hints={ov:'先確認專案，再選擇工作。',assist:'查找及定位，不會自動執行。',files:'查看實際載入的原始碼。',pend:'先比對及備份，再寫入。',run:'選擇已開放的函式，確認後送出。',schedule:'唯讀清點，不會安裝或刪除排程。',bak:'備份原始碼，不含正式資料或觸發條件。',ver:'更新版本與部署是不同操作。',set:'管理帳號、專案及本機設定。'};
+const hints={ov:'先確認專案，再選擇工作。',assist:'查找及定位，不會自動執行。',files:'查看實際載入的原始碼。',pend:'先比對，再確認寫入。',run:'選擇已開放的函式，確認後送出。',schedule:'唯讀清點，不會安裝或刪除排程。',bak:'備份原始碼，不含正式資料或觸發條件。',ver:'更新版本與部署是不同操作。',set:'管理帳號、專案及本機設定。'};
 nav.replaceChildren();for(const [label,ico,tab] of [['首頁','home','ov'],['程式','code','assist'],['執行','run','run'],['排程','clock','schedule'],['管理','manage','bak']]){const b=button(label,()=>showTab(tab),ico,'');b.dataset.g24tab=tab;nav.append(b)}
 let current='ov',lastSearchScroll=0,returnedFromSearch=false;
 const prevShow=showTab;showTab=function(tab){if(!titles[tab])return;if(current==='assist'&&tab!=='assist'){lastSearchScroll=window.scrollY;returnedFromSearch=true;}prevShow(tab);current=tab;E('tabs').classList.remove('manage');const group=groups[tab];for(const b of nav.children){const active=groups[b.dataset.g24tab]===group;b.classList.toggle('on',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')};const children=group==='files'?[['搜尋','assist'],['檔案','files'],['更新','pend']]:group==='set'?[['備份','bak'],['版本／部署','ver'],['設定','set']]:[];sub.replaceChildren(...children.map(([n,t])=>button(n,()=>showTab(t),null,t===tab?'g24active':'sec')));sub.hidden=!children.length;updateView();if(tab==='assist'&&returnedFromSearch){returnedFromSearch=false;requestAnimationFrame(()=>window.scrollTo(0,lastSearchScroll))}};
@@ -7811,7 +7787,7 @@ E('writeBox').append(button('更新後執行驗收',()=>showTab('run'),'run'));
 function step(el,labels,index,finished=false){const key=labels.join('|')+'|'+index+'|'+finished;if(el.dataset.state===key)return;el.dataset.state=key;el.replaceChildren(...labels.map((label,i)=>h('div',{class:'g24step '+(i<index||finished?'done':i===index?'now':'')},h('span',{class:'g24dot',text:i<index||finished?'✓':String(i+1)}),h('small',{text:label}))));}
 function setBar(container,bar,done,total){container.hidden=!total;bar.style.width=total?Math.round(100*done/total)+'%':'0%';container.setAttribute('role','progressbar');container.setAttribute('aria-valuemin','0');container.setAttribute('aria-valuemax',String(total||1));container.setAttribute('aria-valuenow',String(done));}
 function updateView(){const view=window.g24RunView?.()||{},match=!!data&&E('sid').value.trim()===curId;const report=match?view.report:null;E('g24Path').textContent=(match?(projName()||'目前專案')+' › ':'')+titles[current];E('g24ContextHint').textContent=hints[current];E('g24Metric0').textContent=match?String(data.files.length):'—';E('g24Metric1').textContent=report?String(report.projectTotal??report.total):'—';E('g24Metric2').textContent=match?E('stPend').textContent:'—';E('g24MetricNote').textContent=report?'排程為最近一次清點，非即時。':'排程尚未清點，不推測數量。';const batch=match?view.batch:null;const items=batch?.items||[];const terminal=['EXECUTED','FUNCTION_ERROR','OUTPUT_ERROR','REJECTED','CANCELLED'];const done=items.filter(x=>terminal.includes(x.status)).length;const err=items.filter(x=>['FUNCTION_ERROR','OUTPUT_ERROR','REJECTED'].includes(x.status)).length;const message=!batch?'尚無已選取的執行批次。':done===batch.total?'已結束 '+done+' 項'+(err?'，其中 '+err+' 項有錯誤。':'，請查看實際結果。'):'已結束 '+done+' / '+batch.total+' 項；其餘等待或執行中。';E('g24Work').textContent=message;setBar(E('g24HomeProgress'),E('g24HomeBar'),done,batch?.total||0);setBar(E('g24RunProgress'),E('g24RunBar'),done,batch?.total||0);if(view.verified&&!E('g16Setup').open&&current!=='run')setup.hidden=true;else if(!view.verified||E('g16Setup').open)setup.hidden=false;
-const ws=E('writeStatus').textContent;const finished=/寫入及重新讀取核對成功|重新讀取確認：寫入已生效/.test(ws)&&match;const i=finished?5:!match||(!entries.length&&!restorePlan)?0:!prepared?1:!prepared.dl||!E('backupOk').checked?2:3;step(E('g24UpdateSteps'),['匯入','比對','備份','寫入','驗證'],i,finished);const next=E('g24UpdateNext');const messages=['先匯入檔案或貼上完整程式。','確認檔案對應與差異，再準備更新。','下載原始碼備份，確認手機已保存。','確認影響後，使用下方正式寫入按鈕。','等待重新讀取核對。',(window.g25&&window.g25.afterWrite())||'程式已重新讀取核對；可進入執行驗收。'];E('g24UpdateHint').textContent=messages[i];next.textContent=['前往匯入','查看更新摘要','前往備份','前往寫入確認','查看驗證結果',window.g25?window.g25.afterWriteLabel():'執行驗收'][i];next.disabled=!!curOp;next.onclick=()=>{if(i===5)showTab('run');else if(i===0)E('importBtn').scrollIntoView({block:'center'});else E(i===1?'sumBox':'writeBox').scrollIntoView({block:'start'});};}
+const ws=E('writeStatus').textContent;const finished=/寫入及重新讀取核對成功|重新讀取確認：寫入已生效/.test(ws)&&match;const i=finished?5:writeStage===2?4:writeStage?3:!match||(!entries.length&&!restorePlan)?0:getPlan().canWrite?2:1;step(E('g24UpdateSteps'),['匯入','比對','授權','寫入','驗證'],i,finished);const next=E('g24UpdateNext');const messages=['先匯入檔案或貼上完整程式。','請確認檔案對應與差異。','確認寫入後會自動檢查衝突。需要備份可先下載。','正在授權、檢查或寫入，請稍候。','等待重新讀取核對。',(window.g25&&window.g25.afterWrite())||'程式已重新讀取核對；可進入執行驗收。'];E('g24UpdateHint').textContent=messages[i];next.textContent=['前往匯入','查看更新摘要','前往寫入','寫入中','查看驗證結果',window.g25?window.g25.afterWriteLabel():'執行驗收'][i];next.disabled=!!curOp;next.onclick=()=>{if(i===5)showTab('run');else if(i===0)E('importBtn').scrollIntoView({block:'center'});else E(i===1?'sumBox':'writeBox').scrollIntoView({block:'start'});};}
 const oldUi=ui;ui=function(){oldUi();updateView()};const oldRender=renderAll;renderAll=function(){oldRender();updateView()};setInterval(()=>{if(!document.hidden)updateView()},1000);showTab('ov');
 })();
 
