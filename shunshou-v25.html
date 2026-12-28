@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- 順手 · GAS Manager V2.6 -->
+<!-- 順手 · GAS Manager V2.7 — OAuth reuse & project memory -->
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
@@ -221,7 +221,11 @@ button.frow small{display:block}
 
 <section id="p-set" class="panel" hidden>
   <div class="card">
-    <label>OAuth 用戶端 ID<input id="cid" placeholder="貼上 OAuth Client ID" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <details><summary>Google 授權進階設定</summary>
+      <label>OAuth 用戶端 ID<input id="cid" placeholder="貼上 OAuth Client ID" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <button id="cidReset" class="sec">恢復預設 Client ID</button>
+      <small>已內建預設憑證，一般不需修改。Google 權杖只保留於本次頁面，不會寫入本機儲存。</small>
+    </details>
   </div>
   <div class="card">
     <label class="chk"><input type="checkbox" id="draftOn"><span>啟用待更新草稿保存</span></label>
@@ -231,7 +235,7 @@ button.frow small{display:block}
   <div class="card">
     <details open><summary>使用說明</summary>
       <small>
-        1. 設定：填 OAuth 用戶端 ID。<br>
+        1. 已內建 Google Client ID；需要時可在進階設定修改。<br>
         2. 總覽：選專案 → 授權 → 讀取專案。<br>
         3. 待更新：匯入 AI 產出的檔案或貼上程式碼，確認每筆對應與差異。<br>
         4. 按「確認寫入 Google」，核對專案後授權。系統會檢查衝突、寫入及重新讀取驗證。需要備份時可先自行下載。<br>
@@ -252,7 +256,8 @@ button.frow small{display:block}
 </main>
 <script>
 'use strict';
-const APP_VERSION='2.6';
+const APP_VERSION='2.7';
+const DEFAULT_CLIENT_ID='858262890666-ultall63j955jdnqtqcs4du7n8fblbv0.apps.googleusercontent.com';
 const $=id=>document.getElementById(id);
 const SC={ro:'https://www.googleapis.com/auth/script.projects.readonly',rw:'https://www.googleapis.com/auth/script.projects',dro:'https://www.googleapis.com/auth/script.deployments.readonly',drw:'https://www.googleapis.com/auth/script.deployments'};
 const API='https://script.googleapis.com/v1/projects/';
@@ -292,8 +297,9 @@ function detectVersions(src){const out=[],seen=new Set();const re=/(?:const|let|
 function verText(oldSrc,newSrc){const nv=detectVersions(newSrc);if(!nv.length)return '未標示版本';const ov=new Map(detectVersions(oldSrc).map(x=>[x.k,x.v]));return nv.map(x=>ov.has(x.k)?(ov.get(x.k)===x.v?x.k+' '+x.v+'（未變）':x.k+' '+ov.get(x.k)+' → '+x.v):x.k+' '+x.v).join('；')}
 
 /* ---------- 設定／紀錄 ---------- */
-let prefs={projects:[],cid:''};
-try{const p=JSON.parse(localStorage.getItem('gasManagerSettingsV2')||'null');if(p&&Array.isArray(p.projects))prefs=p}catch(e){}
+function validClientId(value){return typeof value==='string'&&/^[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/.test(value.trim())}
+let prefs={projects:[],cid:DEFAULT_CLIENT_ID};
+try{const p=JSON.parse(localStorage.getItem('gasManagerSettingsV2')||'null');if(p&&Array.isArray(p.projects))prefs={...p,cid:validClientId(p.cid)?p.cid.trim():DEFAULT_CLIENT_ID}}catch(e){}
 function persist(){try{localStorage.setItem('gasManagerSettingsV2',JSON.stringify(prefs))}catch(e){status('無法儲存本機設定')}}
 function listProjects(){$('projects').replaceChildren(new Option('選擇專案',''));for(const p of prefs.projects)$('projects').add(new Option(p.name,p.id));$('projects').value=$('sid').value.trim()}
 function record(s){try{const a=JSON.parse(localStorage.getItem('gasHistoryV1')||'[]');a.unshift(new Date().toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false})+' '+String(s).slice(0,160));localStorage.setItem('gasHistoryV1',JSON.stringify(a.slice(0,50)));$('history').textContent=a.slice(0,50).join('\n')}catch(e){}}
@@ -302,17 +308,88 @@ function status(s){lastResult=String(s);$('status').textContent=s;record(s);rend
 /* ---------- 操作鎖與授權 ---------- */
 function beginOp(ms,onTimeout){if(curOp)return 0;const op=++opSeq;curOp=op;ui();if(ms)opTimer=setTimeout(()=>{if(curOp===op){curOp=0;invalidateWrite();ui();if(onTimeout)onTimeout()}},ms);return op}
 function endOp(op){if(op!==curOp)return false;clearTimeout(opTimer);curOp=0;ui();return true}
+/* Access tokens are memory-only, keyed by exact requested scopes and client ID.
+   Never widen permissions or replay a write when a token is expired/rejected.
+   GIS can show account/consent UI when Google requires it; no background popups. */
+const oauthCache=new Map(),TOKEN_MARGIN_MS=30000;
+let chooseGoogleAccount=false,onOAuthInvalidated=()=>{};
+function normalizedScopes(scope){return [...new Set(String(scope).trim().split(/\s+/).filter(Boolean))].sort().join(' ')}
+function cacheKey(id,scope){return id+'|'+normalizedScopes(scope)}
+function tokenUsable(t,margin=TOKEN_MARGIN_MS){
+  if(!t)return false;
+  return [...oauthCache.values()].some(x=>x.token===t&&x.clientId===prefs.cid&&Date.now()+margin<x.expiresAt)
+}
+function invalidateOAuthToken(t){
+  if(!t)return;
+  for(const [key,x] of oauthCache)if(x.token===t)oauthCache.delete(key);
+  const wasRead=token===t;
+  if(wasRead)token='';
+  onOAuthInvalidated(t);
+  if(wasRead){renderOverview();ui();}
+}
+function pruneOAuthTokens(){
+  const expired=[...new Set([...oauthCache.values()].filter(x=>x.expiresAt<=Date.now()).map(x=>x.token))];
+  for(const t of expired)invalidateOAuthToken(t);
+}
+function clearOAuthTokens(){
+  const old=[...new Set([...oauthCache.values()].filter(x=>x.expiresAt>Date.now()).map(x=>x.token))];
+  oauthCache.clear();token='';onOAuthInvalidated('',true);
+  return old;
+}
+function syncClientFields(){
+  $('cid').value=prefs.cid;
+  const proxy=$('g2Cid');if(proxy)proxy.value=prefs.cid;
+  const state=$('g2CredentialState');if(state)state.textContent=prefs.cid===DEFAULT_CLIENT_ID?'Google 憑證已設定（預設）':'Google 憑證已設定（自訂）';
+}
+function changeClientId(value){
+  if(curOp){syncClientFields();return false}
+  const next=String(value||'').trim()||DEFAULT_CLIENT_ID;
+  if(!validClientId(next)){syncClientFields();status('OAuth 用戶端 ID 格式不正確；保留原設定。');return false}
+  if(next!==prefs.cid){
+    if((entries.length||restorePlan)&&!confirm('變更 Google 憑證會清除目前載入的專案與待更新清單。確定變更？')){syncClientFields();return false}
+    clearOAuthTokens();prefs.cid=next;chooseGoogleAccount=true;clear();
+    syncClientFields();persist();status('Google 憑證已更新，請重新連接。');
+  }else{syncClientFields();persist();}
+  return true;
+}
 function askToken(scope,op,onOk,onFail){
+  if(op!==curOp)return;
   try{
+    const id=prefs.cid,scopes=normalizedScopes(scope);
+    if(!validClientId(id)||!scopes)throw Error('Google 授權設定不完整');
+    pruneOAuthTokens();
+    const key=cacheKey(id,scopes),cached=oauthCache.get(key);
+    if(!chooseGoogleAccount&&cached&&tokenUsable(cached.token)){
+      clearTimeout(opTimer);onOk(cached.token);return
+    }
     if(!window.google?.accounts?.oauth2)throw Error('Google 登入尚未載入，請稍後重試');
-    const id=$('cid').value.trim();
-    if(!id.endsWith('.apps.googleusercontent.com'))throw Error('請在「設定」填寫完整 OAuth 用戶端 ID');
-    google.accounts.oauth2.initTokenClient({client_id:id,scope,include_granted_scopes:false,
-      callback:r=>{if(op!==curOp)return;clearTimeout(opTimer);if(r.error||!google.accounts.oauth2.hasGrantedAllScopes(r,...scope.split(' '))){onFail(r.error||'未取得必要授權');return}onOk(r.access_token)},
-      error_callback:r=>{if(op!==curOp)return;clearTimeout(opTimer);onFail(r.type||'授權失敗')}}).requestAccessToken({prompt:'consent'});
+    google.accounts.oauth2.initTokenClient({client_id:id,scope:scopes,include_granted_scopes:false,
+      callback:r=>{
+        if(op!==curOp||id!==prefs.cid)return;
+        clearTimeout(opTimer);
+        const ttl=Number(r.expires_in);
+        if(r.error||typeof r.access_token!=='string'||!r.access_token||!Number.isFinite(ttl)||ttl<=0||!google.accounts.oauth2.hasGrantedAllScopes(r,...scopes.split(' '))){
+          onFail(r.error||'未取得必要授權或有效權杖');return
+        }
+        const prev=oauthCache.get(key);if(prev&&prev.token!==r.access_token)invalidateOAuthToken(prev.token);
+        oauthCache.set(key,{clientId:id,token:r.access_token,expiresAt:Date.now()+ttl*1000});
+        chooseGoogleAccount=false;
+        onOk(r.access_token);
+      },
+      error_callback:r=>{if(op!==curOp)return;clearTimeout(opTimer);onFail(r.type==='popup_closed'?'已取消 Google 授權':r.type==='popup_failed_to_open'?'Google 授權視窗遭阻擋，請允許彈出視窗後重試':r.type||'授權失敗')}
+    }).requestAccessToken({prompt:chooseGoogleAccount?'select_account':''});
   }catch(e){onFail(e.message)}
 }
-async function fetchJ(url,opt){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),FETCH_MS);try{const r=await fetch(url,{...opt,signal:ac.signal,cache:'no-store'});let j={};try{j=await r.json()}catch(e){}if(!r.ok)throw Error(r.status+' '+(j.error?.message||'API 錯誤'));return j}catch(e){if(e.name==='AbortError')throw Error('連線逾時（'+FETCH_MS/1000+' 秒）');if(e instanceof TypeError)throw Error('網路中斷或無法連線');throw e}finally{clearTimeout(t)}}
+function disconnectGoogle(revoke){
+  if(curOp)return;
+  if((entries.length||restorePlan)&&!confirm('中斷連線會清除目前載入的專案與待更新清單。確定繼續？'))return;
+  const old=clearOAuthTokens();chooseGoogleAccount=true;clear();
+  status(revoke?'已結束本機連線，正在要求 Google 撤銷授權。':'已中斷本機連線，下次連接可選擇 Google 帳號。');
+  if(revoke&&old.length&&window.google?.accounts?.oauth2){
+    for(const t of old)try{google.accounts.oauth2.revoke(t,()=>{})}catch(e){}
+  }
+}
+async function fetchJ(url,opt){const bearer=String(opt?.headers?.Authorization||'').match(/^Bearer (.+)$/)?.[1];if(bearer&&!tokenUsable(bearer,0)){invalidateOAuthToken(bearer);throw Error('401 Google 授權已過期，請重新連接')}const ac=new AbortController(),t=setTimeout(()=>ac.abort(),FETCH_MS);try{const r=await fetch(url,{...opt,signal:ac.signal,cache:'no-store'});let j={};try{j=await r.json()}catch(e){}if(!r.ok){if(r.status===401&&bearer)invalidateOAuthToken(bearer);throw Error(r.status+' '+(j.error?.message||'API 錯誤'))}return j}catch(e){if(e.name==='AbortError')throw Error('連線逾時（'+FETCH_MS/1000+' 秒）');if(e instanceof TypeError)throw Error('網路中斷或無法連線');throw e}finally{clearTimeout(t)}}
 function req(id,t,path,method='GET',body){return fetchJ(API+encodeURIComponent(id)+path,{method,headers:{Authorization:'Bearer '+t,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})})}
 async function api(id,t,method='GET',files){const j=await req(id,t,'/content',method,method==='PUT'?{files}:undefined);if(!Array.isArray(j.files))throw Error('回傳格式異常');return j}
 async function pages(id,t,path,key){const out=[];let next='',n=0;do{const j=await req(id,t,path+'?pageSize=50'+(next?'&pageToken='+encodeURIComponent(next):''));out.push(...(j[key]||[]));next=j.nextPageToken||''}while(next&&++n<40);return out}
@@ -324,22 +401,22 @@ $('login').onclick=()=>{
   const op=beginOp(AUTH_WAIT_MS,()=>status('授權逾時，已解除鎖定，請重試'));if(!op)return;
   askToken(SC.ro,op,t=>{token=t;endOp(op);status('授權成功，請讀取專案')},m=>{endOp(op);status(m)});
 };
-$('logout').onclick=()=>{if(curOp)return;const t=token;token='';clear();status('已清除本機授權');if(t&&window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(t,()=>{})};
+$('logout').onclick=()=>disconnectGoogle(true);
 $('read').onclick=async()=>{
-  if(!token)return;const id=$('sid').value.trim();
+  if(!tokenUsable(token)){status('Google 授權已過期或尚未連接，請按「連接 Google 並讀取專案」。');return}const t=token,id=$('sid').value.trim();
   if(!/^[A-Za-z0-9_-]+$/.test(id)){status('請填寫 Script ID，而非完整網址');return}
   if(curId&&id!==curId&&(entries.length||restorePlan)&&!confirm('切換專案會清除目前的待更新清單（若已啟用草稿，草稿仍保留）。確定切換？'))return;
   const op=beginOp();if(!op)return;
   try{
     status('讀取中…');
-    const meta=await req(id,token,'');
+    const meta=await req(id,t,'');
     if(meta.scriptId!==id||!meta.title)throw Error('Google 專案身分無法核對，請確認 Script ID');
-    const j=await api(id,token);
+    const j=await api(id,t);
     if(op!==curOp)return;
     if(j.scriptId&&j.scriptId!==id)throw Error('回傳專案 ID 不符');
     if(id!==curId||!data){clearVersions();clearPending();curFile=''}
     data={scriptId:id,files:j.files,meta};curId=id;readAt=Date.now();planCache=null;
-    prefs.projects=prefs.projects.filter(p=>p.id!==id);prefs.projects.push({id,name:meta.title});prefs.lastProject=id;prefs.cid=$('cid').value.trim();persist();$('pname').value=meta.title;listProjects();
+    prefs.projects=prefs.projects.filter(p=>p.id!==id);prefs.projects.push({id,name:meta.title});prefs.lastProject=id;persist();$('pname').value=meta.title;listProjects();
     if(entries.length)for(const e of entries)analyze(e);
     renderAll();refreshDraftInfo();
     status('讀取成功，共 '+j.files.length+' 個檔案');
@@ -902,10 +979,10 @@ $('deployV').onclick=()=>{
 };
 
 /* ---------- 專案清單、設定、其他 ---------- */
-$('cid').value=prefs.cid||'';$('cid').onchange=()=>{prefs.cid=$('cid').value.trim();persist()};
-$('saveProject').onclick=()=>{const id=$('sid').value.trim(),name=$('pname').value.trim();if(!name||!/^[A-Za-z0-9_-]+$/.test(id)){status('請填寫名稱及有效 Script ID');return}prefs.projects=prefs.projects.filter(p=>p.id!==id);prefs.projects.push({id,name});prefs.cid=$('cid').value.trim();persist();listProjects();renderOverview();status('專案設定已儲存於本機')};
-$('removeProject').onclick=()=>{prefs.projects=prefs.projects.filter(p=>p.id!==$('sid').value.trim());persist();listProjects();renderOverview();status('已移除本機設定，Google 專案未刪除')};
-$('projects').onchange=()=>{const p=prefs.projects.find(p=>p.id===$('projects').value);if(p){$('sid').value=p.id;$('pname').value=p.name;renderOverview();status('已選擇專案「'+p.name+'」，請按「讀取專案」')}};
+syncClientFields();$('cid').onchange=()=>changeClientId($('cid').value);$('cidReset').onclick=()=>changeClientId(DEFAULT_CLIENT_ID);
+$('saveProject').onclick=()=>{const id=$('sid').value.trim(),name=$('pname').value.trim();if(!name||!/^[A-Za-z0-9_-]+$/.test(id)){status('請填寫名稱及有效 Script ID');return}prefs.projects=prefs.projects.filter(p=>p.id!==id);prefs.projects.push({id,name});prefs.lastProject=id;persist();listProjects();renderOverview();status('專案設定已儲存於本機')};
+$('removeProject').onclick=()=>{const id=$('sid').value.trim();prefs.projects=prefs.projects.filter(p=>p.id!==id);if(prefs.lastProject===id)delete prefs.lastProject;persist();listProjects();renderOverview();status('已移除本機設定，Google 專案未刪除')};
+$('projects').onchange=()=>{const p=prefs.projects.find(p=>p.id===$('projects').value);if(p){$('sid').value=p.id;$('pname').value=p.name;prefs.lastProject=p.id;persist();renderOverview();status('已選擇專案「'+p.name+'」，請按「連接 Google 並讀取專案」')}};
 $('sid').oninput=renderOverview;
 $('copyPrompt').onclick=async()=>{try{await navigator.clipboard.writeText('請依據我提供的 Apps Script 備份修改。每個檔案請保留原檔名，並給完整程式碼（不要省略），可在檔名尾端加版本，例如「名稱_v7.11.gs」。若輸出 JSON，包含原 scriptId 與 files 陣列，每個檔案包含 name（不含副檔名）、type（SERVER_JS 或 HTML）、source（完整程式）。只輸出需要修改的檔案，不修改 appsscript.json，不輸出金鑰，不省略程式。另列變更及測試說明。');status('已複製 AI 提示詞')}catch(e){status('複製失敗')}};
 $('clearHistory').onclick=()=>{try{localStorage.removeItem('gasHistoryV1')}catch(e){}$('history').textContent=''};
@@ -919,12 +996,12 @@ function renderOverview(){
   const mism=curId&&$('sid').value.trim()&&$('sid').value.trim()!==curId;
   $('stName').textContent=projName()||(curId?'（未命名）':'—');
   $('stId').textContent=curId?curId.slice(0,12)+'…':'—';
-  $('stAuth').textContent=token?'已授權（唯讀）'+(writeStage?'＋編輯中':''):'未授權';
+  $('stAuth').textContent=tokenUsable(token)?'已授權（唯讀）'+(writeStage?'＋編輯中':''):'未授權';
   $('stFiles').textContent=data?data.files.length:'—';
   $('stPend').textContent=restorePlan?'還原預覽':String(entries.length);
   $('stRead').textContent=fmtTime(readAt);
   $('chipProj').textContent=curId?(projName()||curId.slice(0,10)+'…'):'未讀取專案';
-  $('chipAuth').textContent=token?'已授權':'未授權';
+  $('chipAuth').textContent=tokenUsable(token)?'已授權':'未授權';
   const n=restorePlan?1:entries.length;$('pendBadge').hidden=!n;$('pendBadge').textContent=n;
   $('stNote').textContent=mism?'⚠ 輸入的專案與目前已讀取的專案不同；寫入一律以已讀取的專案（'+(projName()||curId.slice(0,10)+'…')+'）為準。':'';
 }
@@ -932,8 +1009,8 @@ function renderAll(){renderOverview();renderFiles();if(curFile&&data&&data.files
 function ui(){
   const L=curOp!==0,has=!!data,plan=has?getPlan():null,can=!!(plan&&plan.canWrite);
   const dis=(id,off)=>{$(id).disabled=L||!!off};
-  for(const id of ['cid','sid','projects','pname','saveProject','removeProject','login','listV','versionPick','viewV','versionRestore','newV','deploymentPick','deployV','draftOn','draftClearAll','cancelRestore','editSave'])dis(id,0);
-  dis('logout',!token);dis('read',!token);
+  for(const id of ['cid','cidReset','sid','projects','pname','saveProject','removeProject','login','listV','versionPick','viewV','versionRestore','newV','deploymentPick','deployV','draftOn','draftClearAll','cancelRestore','editSave'])dis(id,0);
+  dis('logout',!oauthCache.size);dis('read',!tokenUsable(token));
   dis('backup',!has);dis('backup2',!has);dis('importBtn',!has);dis('pasteToggle',!has);dis('restoreFile',!has);dis('restorePreview',!has);
   dis('recover',!has||$('sid').value.trim()!==curId);
   dis('write',!can||$('sid').value.trim()!==curId);
@@ -7276,11 +7353,14 @@ const css=`:root{--navy:#193b5e;--ink:#182d43;--muted:#5d7084;--line:#dbe5ee;--p
  const actions=h('div',{class:'g2grid'});for(const [title,desc,tab] of [['執行函式','單項 / 常用組合','run'],['程式管理','檔案 / 更新 / 差異','files'],['備份與版本','下載 / 還原 / 部署','bak'],['執行紀錄','結果 / AI 報告','report']])actions.append(h('button',{onclick:()=>tab==='report'?window.gm2Run?.openReport():showTab(tab)},h('b',{text:title}),h('small',{text:desc})));
  first.before(hero,quick,actions);
  const connect=h('details',{id:'g2Connection',class:'card g2details'});connect.open=true;connect.append(h('summary',{text:'連線與切換專案'}));first.before(connect);first.classList.remove('card');connect.append(first);
- const cid=E('cid');const oauth=h('details',{id:'g2Oauth'});oauth.append(h('summary',{text:'Google 授權設定（首次使用）'}));const cidLabel=cid.closest('label');const cloneLabel=h('label',{text:'OAuth 用戶端 ID（與 V1.6 相同）'});const proxy=h('input',{id:'g2Cid',autocomplete:'off',spellcheck:'false',placeholder:'貼上 OAuth Client ID'});proxy.value=cid.value;cloneLabel.append(proxy);oauth.append(cloneLabel);proxy.onchange=()=>{cid.value=proxy.value.trim();cid.dispatchEvent(new Event('change'))};cid.oninput=()=>{proxy.value=cid.value};first.prepend(oauth);oauth.open=!cid.value;
+ const cid=E('cid'),oauth=h('details',{id:'g2Oauth'}),credentialState=h('summary',{id:'g2CredentialState',text:'Google 憑證已設定'});oauth.append(credentialState);
+ const cloneLabel=h('label',{text:'OAuth 用戶端 ID（進階設定）'}),proxy=h('input',{id:'g2Cid',autocomplete:'off',autocapitalize:'off',spellcheck:'false',placeholder:'貼上 OAuth Client ID'}),reset=h('button',{id:'g2CidReset',class:'sec',text:'恢復預設 Client ID',onclick:()=>changeClientId(DEFAULT_CLIENT_ID)}),switchAccount=h('button',{id:'g2AccountSwitch',class:'sec',text:'切換 Google 帳號',onclick:()=>disconnectGoogle(false)});
+ cloneLabel.append(proxy);oauth.append(cloneLabel,reset,switchAccount,E('logout'),h('small',{text:'預設憑證已內建；同一頁面會沿用未過期的權杖。重新開啟、權限變更或過期時，Google 仍可能要求確認。'}));
+ proxy.onchange=()=>changeClientId(proxy.value);first.prepend(oauth);syncClientFields();oauth.open=false;
  const connectButton=h('button',{id:'g2Connect',text:'連接 Google 並讀取專案'});E('stNote').before(connectButton);E('login').parentElement.classList.add('g2hide');
  const connectStatus=h('small',{id:'g2ConnectStatus',role:'status',text:'請選擇專案，或輸入 Script ID。'});connectButton.after(connectStatus);
  function normalSid(s){const m=s.match(/script\.google\.com\/(?:u\/\d+\/)?home\/projects\/([\w-]+)(?:\/|$)/);return m?m[1]:s.trim()}
- function loadProject(){if(curOp)return;const id=normalSid(E('sid').value);E('sid').value=id;if(!/^[\w-]{20,}$/.test(id)){status('請輸入 Script ID 或 Apps Script 專案編輯網址（不是試算表網址）。');return}cid.value=proxy.value.trim()||cid.value.trim();if(!cid.value.endsWith('.apps.googleusercontent.com')){oauth.open=true;status('請先填完整 OAuth 用戶端 ID。');proxy.focus();return}prefs.cid=cid.value;persist();if(token){E('read').click();return}const op=beginOp(AUTH_WAIT_MS,()=>status('Google 授權逾時，請重試'));if(!op)return;status('正在連接 Google 帳號…');askToken(SC.ro,op,t=>{token=t;endOp(op);E('read').click()},m=>{endOp(op);status(m)});}
+ function loadProject(){if(curOp)return;const id=normalSid(E('sid').value);E('sid').value=id;if(!/^[\w-]{20,}$/.test(id)){status('請輸入 Script ID 或 Apps Script 專案編輯網址（不是試算表網址）。');return}if(!validClientId(prefs.cid)){oauth.open=true;status('Google 憑證設定不正確。');proxy.focus();return}if(tokenUsable(token)&&!chooseGoogleAccount){E('read').click();return}const op=beginOp(AUTH_WAIT_MS,()=>status('Google 授權逾時，請重試'));if(!op)return;status('正在連接 Google 帳號…');askToken(SC.ro,op,t=>{token=t;endOp(op);E('read').click()},m=>{endOp(op);status(m)});}
  connectButton.onclick=loadProject;E('sid').placeholder='貼上 Script ID 或專案編輯網址';if(prefs.lastProject&&prefs.projects.some(x=>x.id===prefs.lastProject)){E('sid').value=prefs.lastProject;E('projects').value=prefs.lastProject;E('pname').value=prefs.projects.find(x=>x.id===prefs.lastProject).name;}
  const sp=h('section',{id:'p-assist',class:'panel',hidden:true});sp.innerHTML='<div class="card"><h2>函式搜尋與 AI 指令助手</h2><small id="g2AssistProject">請先連接專案</small><textarea id="g2Query" class="g2search" spellcheck="false" placeholder="輸入函式名稱、部分名稱、中文用途，或貼入 AI 指令"></textarea><div class="row"><button id="g2Find">搜尋 / 辨識</button><button id="g2Clear" class="sec">清除</button></div><small>辨識只會產生候選清單；不會自動安裝、寫入或執行。</small></div><div id="g2Notice" role="status"></div><div id="g2Results"></div>';document.querySelector('main').append(sp);
  const bottom=h('nav',{class:'g2bottom','aria-label':'主要功能'});for(const [name,icon,tab] of [['首頁','⌂','ov'],['搜尋','⌕','assist'],['執行','▷','run'],['管理','▤','files']])bottom.append(h('button',{'data-g2tab':tab,onclick:()=>showTab(tab)},h('span',{text:icon}),name));document.body.append(bottom);
@@ -7291,13 +7371,13 @@ const css=`:root{--navy:#193b5e;--ink:#182d43;--muted:#5d7084;--line:#dbe5ee;--p
   for(const f of (()=>{const m=new Map();for(const x of rows){if(!m.has(x.name))m.set(x.name,{...x,locs:[x]});else m.get(x.name).locs.push(x)}return[...m.values()]})()){const row=h('article',{class:'g2result'});const kind=map.get(f.name.toLowerCase())?.kind;const approved=window.gm2Run?.state().allowed.includes(f.name);row.append(f.label&&f.label!==f.name?h('h3',{text:f.label}):null,h('b',{text:f.name+'('+f.parameters.join(', ')+')'}),h('div',{class:'g2meta g25loc',text:f.locs.length>1?'同名 '+f.locs.length+' 處：\n'+f.locs.map(x=>x.file+'.gs · 第 '+x.line+'–'+x.endLine+' 行').join('\n'):f.file+'.gs · 第 '+f.line+'–'+f.endLine+' 行'}));if(kind)row.append(h('span',{class:'g2tag '+(kind==='blocked'||kind==='optional'?'g2warn':''),text:kinds[kind]}));row.append(h('span',{class:'g2tag '+(approved?'g2good':''),text:approved?'已開放（仍須確認執行）':f.eligible?'尚未開放':'僅定位／不支援遠端'}),h('div',{class:'g2meta',text:f.duplicate?'同名函式重複；禁止遠端加入。':classifyRisk(f)}));const controls=h('div',{class:'row'});controls.append(h('button',{class:'sec',text:'定位原始碼',onclick:()=>{if(!data||curOp)return;showTab('files');openFile(f.file);selectAt(E('source'),f.start,Math.min(f.source.length,120));E('fileInfo').scrollIntoView({block:'start'})}}),h('button',{class:'sec',text:'複製函式',onclick:async()=>{try{await navigator.clipboard.writeText(f.source);notice.textContent='已複製 '+f.name+'（請勿外傳敏感原始碼）'}catch{notice.textContent='複製失敗，可展開原始碼手動複製。'}}}));for(const x of f.locs.slice(1))controls.append(h('button',{class:'sec',text:'定位 '+x.file,onclick:()=>{if(!data||curOp)return;showTab('files');openFile(x.file);selectAt(E('source'),x.start,Math.min(x.source.length,120));E('fileInfo').scrollIntoView({block:'start'})}}));row.append(controls);const extras=h('details',{},h('summary',{text:'其他操作'}));row.append(extras);extras.append(h('button',{class:'sec',text:'複製檔名、行數與函式名稱',onclick:async()=>{const location=f.file+'.gs，第 '+f.line+'–'+f.endLine+' 行，'+f.name+'()';try{await navigator.clipboard.writeText(location);notice.textContent='已複製 '+location}catch{notice.textContent=location}}}));extras.append(h('button',{class:'sec',text:'開啟 Apps Script（手動執行）',onclick:()=>{if(!curId||curOp)return;notice.textContent='在 Apps Script 選擇「'+f.file+'.gs」，再選函式「'+f.name+'」；若需執行，請先確認用途及影響。';window.open('https://script.google.com/home/projects/'+encodeURIComponent(curId)+'/edit','_blank','noopener');}}));const detail=h('details',{},h('summary',{text:'查看完整函式'}),h('pre',{text:f.source}));extras.append(detail);if(/trigger|job/i.test(f.name))extras.append(h('button',{class:'sec',text:'前往排程清點',onclick:()=>showTab('schedule')}));if(f.eligible&&kind!=='blocked'){const b=h('button',{text:approved?'選入執行清單':'前往安全審查',onclick:()=>{if(curOp||!data)return;window.gm2Run?.pick(f.name)}});row.append(b);}box.append(row);}
  }
  E('g2Find').onclick=renderSearch;E('g2Clear').onclick=()=>{E('g2Query').value='';renderSearch()};let timer;E('g2Query').oninput=()=>{clearTimeout(timer);timer=setTimeout(renderSearch,200)};E('g2HomeSearch').onclick=()=>{E('g2Query').value=E('g2HomeQuery').value;showTab('assist')};
- const origStatus=status;status=function(s){origStatus(s);connectStatus.textContent=String(s);if(/^401\b/.test(String(s))){token='';connectStatus.textContent='Google 授權已過期，請再按一次連接 Google。';}else if(/^403\b/.test(String(s))&&/script.googleapis.com|SERVICE_DISABLED|has not been used|disabled/i.test(String(s))){const n=cid.value.match(/^(\d+)-/)?.[1];connectStatus.append(h('a',{href:'https://console.cloud.google.com/apis/library/script.googleapis.com'+(n?'?project='+n:''),target:'_blank',rel:'noopener',text:' 前往 Apps Script API 設定 ↗'}));}};
- let searchProject='';const origRender=renderAll;renderAll=function(){origRender();if(data){E('g2ProjectName').textContent=projName()||curId;connect.open=false;}else{E('g2ProjectName').textContent='尚未連接';connect.open=true;}if(searchProject&&searchProject!==curId){E('g2Query').value='';E('g2HomeQuery').value='';}searchProject=curId;if(!sp.hidden)renderSearch();};
- const origUi=ui;ui=function(){origUi();const mism=!!data&&E('sid').value.trim()!==curId;connectButton.disabled=!!curOp;proxy.disabled=!!curOp;E('g2Find').disabled=!!curOp||mism;if(mism){for(const id of ['write','restorePreview','newV','deployV','versionRestore'])E(id).disabled=true;}};
- function homeState(){const s=window.gm2Run?.state();const mism=data&&E('sid').value.trim()!==curId;E('g2ProjectName').textContent=data?projName()||curId:'尚未連接';E('g2HomeState').textContent=curOp?'正在處理，請查看目前操作狀態':mism?'已選擇不同專案，請重新讀取':!data?'先連接 Google 並讀取專案':!s?.installed?'尚未安裝遠端服務；仍可搜尋與管理原始碼':s?.issue==='nosheet'?'已寫入服務程式；請到 Apps Script 安裝背景服務':s?.issue==='stale'?'新服務設定尚未套用；請到「執行」頁套用':!s?.connected?'已載入服務程式；請連接管理試算表':!s?.verified?'管理表已連線，待連線驗收':'服務已通過連線驗收';E('g2HomeNext').textContent=!data||mism?'連線／選擇專案':!s?.installed?'設定執行服務':!s?.connected?'連接執行服務':!s?.verified?'完成連線測試':'執行函式';E('g2HomeNext').disabled=!!curOp;}
+ const origStatus=status;status=function(s){origStatus(s);connectStatus.textContent=String(s);if(/^401\b/.test(String(s))){connectStatus.textContent='Google 授權已過期，請再按一次連接 Google。';}else if(/^403\b/.test(String(s))&&/script.googleapis.com|SERVICE_DISABLED|has not been used|disabled/i.test(String(s))){const n=cid.value.match(/^(\d+)-/)?.[1];connectStatus.append(h('a',{href:'https://console.cloud.google.com/apis/library/script.googleapis.com'+(n?'?project='+n:''),target:'_blank',rel:'noopener',text:' 前往 Apps Script API 設定 ↗'}));}};
+ let searchProject='';const origRender=renderAll;renderAll=function(){origRender();if(data){E('g2ProjectName').textContent=projName()||curId;connect.open=!tokenUsable(token);if(tokenUsable(token))oauth.open=false;}else{E('g2ProjectName').textContent='尚未連接';connect.open=true;}if(searchProject&&searchProject!==curId){E('g2Query').value='';E('g2HomeQuery').value='';}searchProject=curId;if(!sp.hidden)renderSearch();};
+ const origUi=ui;ui=function(){origUi();const mism=!!data&&E('sid').value.trim()!==curId;connectButton.disabled=!!curOp;proxy.disabled=!!curOp;reset.disabled=!!curOp;switchAccount.disabled=!!curOp;E('g2Find').disabled=!!curOp||mism;if(mism){for(const id of ['write','restorePreview','newV','deployV','versionRestore'])E(id).disabled=true;}};
+ function homeState(){const s=window.gm2Run?.state();const mism=data&&E('sid').value.trim()!==curId;E('g2ProjectName').textContent=data?projName()||curId:'尚未連接';E('g2HomeState').textContent=curOp?'正在處理，請查看目前操作狀態':mism?'已選擇不同專案，請重新讀取':!data?'先連接 Google 並讀取專案':!tokenUsable(token)?'Google 授權已過期，請重新連接':!s?.installed?'尚未安裝遠端服務；仍可搜尋與管理原始碼':s?.issue==='nosheet'?'已寫入服務程式；請到 Apps Script 安裝背景服務':s?.issue==='stale'?'新服務設定尚未套用；請到「執行」頁套用':!s?.connected?'已載入服務程式；請連接管理試算表':!s?.verified?'管理表已連線，待連線驗收':'服務已通過連線驗收';E('g2HomeNext').textContent=!data||mism||!tokenUsable(token)?'連線／選擇專案':!s?.installed?'設定執行服務':!s?.connected?'連接執行服務':!s?.verified?'完成連線測試':'執行函式';E('g2HomeNext').disabled=!!curOp;}
  E('g2Switch').onclick=()=>{if(curOp)return;connect.open=true;connect.scrollIntoView({block:'center'});};
- E('g2HomeNext').onclick=()=>{if(!data||E('sid').value.trim()!==curId){connect.open=true;connect.scrollIntoView({block:'center'});}else{showTab('run');E('g16Health')?.scrollIntoView({block:'center'})}};
- const prevOverview=renderOverview;renderOverview=function(){prevOverview();homeState();};const oldSid=E('sid').oninput,oldProjects=E('projects').onchange;E('sid').oninput=e=>{oldSid?.(e);ui();};E('projects').onchange=e=>{oldProjects?.(e);ui();};setInterval(homeState,1000);homeState();showTab('ov');
+ E('g2HomeNext').onclick=()=>{if(!data||!tokenUsable(token)||E('sid').value.trim()!==curId){connect.open=true;connect.scrollIntoView({block:'center'});}else{showTab('run');E('g16Health')?.scrollIntoView({block:'center'})}};
+ const prevOverview=renderOverview;renderOverview=function(){prevOverview();homeState();};const oldSid=E('sid').oninput,oldProjects=E('projects').onchange;E('sid').oninput=e=>{oldSid?.(e);ui();};E('projects').onchange=e=>{oldProjects?.(e);ui();};setInterval(()=>{pruneOAuthTokens();homeState()},1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){pruneOAuthTokens();renderOverview();ui()}});window.addEventListener('focus',()=>{pruneOAuthTokens();renderOverview();ui()});homeState();showTab('ov');
 })();
 
 </script>
@@ -7523,6 +7603,7 @@ let pollN=0,lastPollAt=0,pollFail=0,autoPing=false;
 const pendingNow=()=>results.some(r=>['QUEUED','RUNNING','尚未確認送出'].includes(r.status)||(r.status==='未找到結果，勿直接重試'&&pollN<6))||(lastRows||[]).some(r=>r[2]===curId&&PENDING.includes(r[5]));
 const pollDelay=()=>Math.min(60000,15000*(1+Math.floor(pollN/10)));
 function authExpired(){auth='';readyConfig=null;verified=false;heartbeatOK=false;note('g25nRef','Google 連線已過期，已停止自動更新。等待中的工作不受影響；請重新連接後查看。','bad');locks()}
+onOAuthInvalidated=(t,all=false)=>{if(auth&&(all||auth===t))authExpired()};
 async function pollTick(force){if(document.hidden||!auth||busy||curOp)return;if(!(pendingNow()||autoPing))return;if(!force&&Date.now()-lastPollAt<pollDelay()-500)return;if(pollFail>=3)return;lastPollAt=Date.now();pollN++;const op=beginOp();if(!op)return;busy=true;
  try{if(batch)await refresh({silent:true});else await readRows();pollFail=0;if(autoPing&&heartbeatOK&&verified===false&&installIssue===''){autoPing=false;busy=false;endOp(op);await doSend([PING_DEF],{skipConfirm:true,auto:true});return}if(autoPing&&!staleCfg&&!installIssue&&heartbeatOK&&verified)autoPing=false}
  catch(e){pollFail++;if(/\b401\b/.test(e.message))authExpired();else if(pollFail>=3)note('g25nRef','自動更新暫停（連線或 Google 錯誤）：'+e.message+'。請按「更新結果」。','bad')}
