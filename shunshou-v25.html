@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- 順手 · GAS Manager V2.7 — OAuth reuse & project memory -->
+<!-- 順手 · GAS Manager V2.8 — Cloud project registry -->
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
@@ -256,7 +256,7 @@ button.frow small{display:block}
 </main>
 <script>
 'use strict';
-const APP_VERSION='2.7';
+const APP_VERSION='2.8';
 const DEFAULT_CLIENT_ID='858262890666-ultall63j955jdnqtqcs4du7n8fblbv0.apps.googleusercontent.com';
 const $=id=>document.getElementById(id);
 const SC={ro:'https://www.googleapis.com/auth/script.projects.readonly',rw:'https://www.googleapis.com/auth/script.projects',dro:'https://www.googleapis.com/auth/script.deployments.readonly',drw:'https://www.googleapis.com/auth/script.deployments'};
@@ -301,6 +301,8 @@ function validClientId(value){return typeof value==='string'&&/^[A-Za-z0-9_-]+\.
 let prefs={projects:[],cid:DEFAULT_CLIENT_ID};
 try{const p=JSON.parse(localStorage.getItem('gasManagerSettingsV2')||'null');if(p&&Array.isArray(p.projects))prefs={...p,cid:validClientId(p.cid)?p.cid.trim():DEFAULT_CLIENT_ID}}catch(e){}
 function persist(){try{localStorage.setItem('gasManagerSettingsV2',JSON.stringify(prefs))}catch(e){status('無法儲存本機設定')}}
+let onProjectRegistryChange=()=>{},canRemoveProjectFromRegistry=()=>true;
+function registryChange(kind,id,name){try{onProjectRegistryChange(kind,id,name)}catch(e){status('本機專案已保存；雲端待同步紀錄未能保存：'+e.message)}}
 function listProjects(){$('projects').replaceChildren(new Option('選擇專案',''));for(const p of prefs.projects)$('projects').add(new Option(p.name,p.id));$('projects').value=$('sid').value.trim()}
 function record(s){try{const a=JSON.parse(localStorage.getItem('gasHistoryV1')||'[]');a.unshift(new Date().toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false})+' '+String(s).slice(0,160));localStorage.setItem('gasHistoryV1',JSON.stringify(a.slice(0,50)));$('history').textContent=a.slice(0,50).join('\n')}catch(e){}}
 function status(s){lastResult=String(s);$('status').textContent=s;record(s);renderOverview()}
@@ -416,7 +418,9 @@ $('read').onclick=async()=>{
     if(j.scriptId&&j.scriptId!==id)throw Error('回傳專案 ID 不符');
     if(id!==curId||!data){clearVersions();clearPending();curFile=''}
     data={scriptId:id,files:j.files,meta};curId=id;readAt=Date.now();planCache=null;
-    prefs.projects=prefs.projects.filter(p=>p.id!==id);prefs.projects.push({id,name:meta.title});prefs.lastProject=id;persist();$('pname').value=meta.title;listProjects();
+    const oldProject=prefs.projects.find(p=>p.id===id),oldLast=prefs.lastProject,alias=oldProject?.name||meta.title;
+    if(!oldProject)prefs.projects.push({id,name:alias});prefs.lastProject=id;persist();$('pname').value=alias;listProjects();
+    if(!oldProject)registryChange('upsert',id,alias);if(oldLast!==id)registryChange('select',id,alias);
     if(entries.length)for(const e of entries)analyze(e);
     renderAll();refreshDraftInfo();
     status('讀取成功，共 '+j.files.length+' 個檔案');
@@ -980,9 +984,9 @@ $('deployV').onclick=()=>{
 
 /* ---------- 專案清單、設定、其他 ---------- */
 syncClientFields();$('cid').onchange=()=>changeClientId($('cid').value);$('cidReset').onclick=()=>changeClientId(DEFAULT_CLIENT_ID);
-$('saveProject').onclick=()=>{const id=$('sid').value.trim(),name=$('pname').value.trim();if(!name||!/^[A-Za-z0-9_-]+$/.test(id)){status('請填寫名稱及有效 Script ID');return}prefs.projects=prefs.projects.filter(p=>p.id!==id);prefs.projects.push({id,name});prefs.lastProject=id;persist();listProjects();renderOverview();status('專案設定已儲存於本機')};
-$('removeProject').onclick=()=>{const id=$('sid').value.trim();prefs.projects=prefs.projects.filter(p=>p.id!==id);if(prefs.lastProject===id)delete prefs.lastProject;persist();listProjects();renderOverview();status('已移除本機設定，Google 專案未刪除')};
-$('projects').onchange=()=>{const p=prefs.projects.find(p=>p.id===$('projects').value);if(p){$('sid').value=p.id;$('pname').value=p.name;prefs.lastProject=p.id;persist();renderOverview();status('已選擇專案「'+p.name+'」，請按「連接 Google 並讀取專案」')}};
+$('saveProject').onclick=()=>{const id=$('sid').value.trim(),name=$('pname').value.trim();if(!name||!/^[A-Za-z0-9_-]+$/.test(id)){status('請填寫名稱及有效 Script ID');return}const old=prefs.projects.find(p=>p.id===id),last=prefs.lastProject;prefs.projects=prefs.projects.filter(p=>p.id!==id);prefs.projects.push({id,name});prefs.lastProject=id;persist();listProjects();renderOverview();if(!old||old.name!==name)registryChange('upsert',id,name);if(last!==id)registryChange('select',id,name);status('專案設定已儲存於本機')};
+$('removeProject').onclick=()=>{const id=$('sid').value.trim(),p=prefs.projects.find(p=>p.id===id);if(!p||!canRemoveProjectFromRegistry(id))return;const wasLast=prefs.lastProject===id;prefs.projects=prefs.projects.filter(p=>p.id!==id);if(wasLast)delete prefs.lastProject;persist();listProjects();renderOverview();registryChange('remove',id,p.name);if(wasLast)registryChange('select','','');status('已移除本機設定，Google 專案未刪除')};
+$('projects').onchange=()=>{const p=prefs.projects.find(p=>p.id===$('projects').value);if(p){const last=prefs.lastProject;$('sid').value=p.id;$('pname').value=p.name;prefs.lastProject=p.id;persist();if(last!==p.id)registryChange('select',p.id,p.name);renderOverview();status('已選擇專案「'+p.name+'」，請按「連接 Google 並讀取專案」')}};
 $('sid').oninput=renderOverview;
 $('copyPrompt').onclick=async()=>{try{await navigator.clipboard.writeText('請依據我提供的 Apps Script 備份修改。每個檔案請保留原檔名，並給完整程式碼（不要省略），可在檔名尾端加版本，例如「名稱_v7.11.gs」。若輸出 JSON，包含原 scriptId 與 files 陣列，每個檔案包含 name（不含副檔名）、type（SERVER_JS 或 HTML）、source（完整程式）。只輸出需要修改的檔案，不修改 appsscript.json，不輸出金鑰，不省略程式。另列變更及測試說明。');status('已複製 AI 提示詞')}catch(e){status('複製失敗')}};
 $('clearHistory').onclick=()=>{try{localStorage.removeItem('gasHistoryV1')}catch(e){}$('history').textContent=''};
@@ -7886,4 +7890,239 @@ const oldUi=ui;ui=function(){oldUi();updateView()};const oldRender=renderAll;ren
 .g25hist{display:block;text-align:left;margin:6px 0;width:100%}.g25hist small{display:block;font-weight:400;overflow-wrap:anywhere}.g25loc{white-space:pre-line}
 #g25Compact{display:none}.g25ready #g25Compact{display:block}.g25ready>*:not(#g25Compact){display:none!important}#g25Compact .row button{min-height:40px;font-size:13px}#g25AuditState{margin:6px 0}#g25AuditFix{margin:4px 0}#g25Cards details pre{max-height:220px;overflow:auto;background:#f3f6f9;padding:8px;font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
+<script>
+/* V2.8 cloud project registry. No spreadsheet ID or credentials are embedded.
+   Only the dedicated registry sheets are created/appended. No cloud source code or
+   OAuth credentials are saved. Event IDs make an uncertain append retry deduplicable. */
+(()=>{
+'use strict';
+const E=id=>document.getElementById(id);
+const CLOUD_KEY='gasManagerCloudRegistryV1';
+const CLOUD_SCOPE='https://www.googleapis.com/auth/spreadsheets';
+const TAB={
+  GM_Projects:['event_id','action','script_id','project_name','recorded_at'],
+  GM_Settings:['event_id','setting','value','recorded_at'],
+  GM_History:['event_id','action','script_id','project_name','recorded_at']
+};
+const names=Object.keys(TAB);
+const validId=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{20,200}$/.test(x);
+const validName=x=>typeof x==='string'&&x.trim().length>0&&x.length<=240;
+const validTime=x=>typeof x==='string'&&Number.isFinite(Date.parse(x));
+const validEvent=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{12,100}$/.test(x);
+function sheetId(value){
+  const s=String(value||'').trim();if(validId(s))return s;
+  try{const u=new URL(s);if(u.protocol!=='https:'||u.hostname!=='docs.google.com')return '';const m=u.pathname.match(/^\/spreadsheets\/d\/([A-Za-z0-9_-]+)(?:\/|$)/);return m&&validId(m[1])?m[1]:''}catch{return ''}
+}
+function goodEvent(x){return !!x&&validEvent(x.eventId)&&validTime(x.at)&&(
+  (x.kind==='upsert'&&validId(x.id)&&validName(x.name))||
+  (x.kind==='remove'&&validId(x.id)&&typeof x.name==='string'&&x.name.length<=240)||
+  (x.kind==='select'&&(x.id===''||validId(x.id))&&typeof x.name==='string'&&x.name.length<=240))}
+function event(kind,id,name=''){const uid=window.crypto?.randomUUID?.()||('ev-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2));return{kind,id,name:String(name||'').slice(0,240),eventId:uid,at:new Date().toISOString()}}
+function loadStore(raw){let v;try{v=JSON.parse(raw||'null')}catch{}const out={active:'',registries:{}};if(!v||typeof v!=='object')return out;if(validId(v.active))out.active=v.active;for(const [id,x] of Object.entries(v.registries||{}))if(validId(id)&&x&&typeof x==='object')out.registries[id]={pending:Array.isArray(x.pending)?x.pending.filter(goodEvent):[],lastSync:validTime(x.lastSync)?x.lastSync:'',approved:x.approved===true};return out}
+let storageOK=true,cloudStore=loadStore((()=>{try{return localStorage.getItem(CLOUD_KEY)}catch{storageOK=false;return null}})());
+function stash(){try{localStorage.setItem(CLOUD_KEY,JSON.stringify(cloudStore));storageOK=true;return true}catch{storageOK=false;return false}}
+function bookId(){return cloudStore.active}
+function bookState(id=bookId()){if(!validId(id))return null;return cloudStore.registries[id]||(cloudStore.registries[id]={pending:[],lastSync:'',approved:false})}
+const requestedId=sheetId(new URLSearchParams(location.hash.slice(1)).get('registry'));
+if(requestedId){cloudStore.active=requestedId;bookState();stash()}
+let cloudToken='',cloudBusy=false,cloudTimer=0,cloudMsg='',cloudGood=false;
+function setRegistry(value){
+  if(curOp||cloudBusy)return false;
+  const id=sheetId(value);if(!id){say('請貼上有效 Google 試算表網址或 ID。',false);return false}
+  if(data?.meta?.parentId===id){say('不可使用目前 Apps Script 綁定的正式資料表。',false);return false}
+  if(id!==bookId()&&bookId()&&!confirm('改用另一份雲端專案庫？舊資料庫及其未同步紀錄不會刪除。')){E('g28Registry').value=bookId();return false}
+  cloudStore.active=id;bookState();stash();cloudToken='';cloudGood=false;
+  E('g28Registry').value=id;say('雲端專案庫已設定，按「同步專案」開始。',false);return true;
+}
+function registryURL(){return location.origin+location.pathname+'#registry='+encodeURIComponent(bookId())}
+function say(m,ok=false){cloudMsg=String(m);cloudGood=ok;refreshCloudUI()}
+function refreshCloudUI(){
+  const id=bookId(),st=bookState(),n=st?.pending.length||0;
+  E('g28Title').textContent=!id?'雲端專案庫（尚未設定）':cloudBusy?'雲端專案庫（同步中）':cloudGood?'雲端專案庫（已同步）':'雲端專案庫';
+  E('g28State').textContent=(cloudMsg||(id?(st.lastSync?'最近同步：'+fmtTime(st.lastSync):'已設定資料庫，尚未同步。'):'設定一份私人 Google 試算表，同步專案清單。'))+(n?'｜待同步 '+n+' 筆':'')+(!storageOK?'｜本機儲存失敗，請勿關閉頁面。':'');
+  E('g28Sync').textContent=cloudBusy?'同步中…':id?'同步專案':'設定雲端專案庫';
+  for(const k of ['g28Sync','g28Registry','g28Save','g28Copy','g28Export'])E(k).disabled=!!curOp||cloudBusy||(k==='g28Copy'&&!id);
+  E('g28Link').value=id?registryURL():'';
+}
+const area=h('div',{id:'g28Cloud',class:'card'},
+  h('b',{id:'g28Title',text:'雲端專案庫'}),
+  h('small',{id:'g28State',role:'status',style:'display:block;overflow-wrap:anywhere'}),
+  h('button',{id:'g28Sync',text:'同步專案'}),
+  h('details',{id:'g28Details'},h('summary',{text:'雲端設定 / 恢復連結'}),
+    h('label',{text:'私人 Google 試算表網址或 ID'},h('input',{id:'g28Registry',value:bookId(),autocomplete:'off',autocapitalize:'off',spellcheck:'false',placeholder:'貼上試算表網址'})),
+    h('button',{id:'g28Save',class:'sec',text:'儲存資料庫設定'}),
+    h('small',{text:'將專屬網址加入手機書籤；清除瀏覽器網站資料後仍可用它恢復。不要公開分享此連結。'}),
+    h('input',{id:'g28Link',readonly:true,autocomplete:'off',spellcheck:'false',placeholder:'設定後產生專屬網址'}),
+    h('button',{id:'g28Copy',class:'sec',text:'複製專屬恢復網址'}),
+    h('button',{id:'g28Export',class:'sec',text:'下載目前專案清單 JSON'}),
+    h('small',{text:'只同步專案清單、上次選擇及專案變更摘要，不同步原始碼、函式結果、OAuth 權杖或正式試算表資料。'})
+  ));
+const hero=E('g2ProjectName')?.closest('.card');if(hero)hero.after(area);else E('g2Connection').before(area);
+E('g28Save').onclick=()=>setRegistry(E('g28Registry').value);
+E('g28Copy').onclick=async()=>{if(curOp||!bookId())return;try{await navigator.clipboard.writeText(registryURL());say('已複製恢復網址，請加入書籤。',cloudGood)}catch{E('g28Link').focus();E('g28Link').select();say('請手動複製上方恢復網址。',cloudGood)}};
+E('g28Export').onclick=()=>{if(curOp)return;saveBlob('shunshou-projects-'+stamp14()+'.json',JSON.stringify({format:'shunshou-project-list',version:1,projects:prefs.projects.filter(p=>validId(p.id)&&validName(p.name)).map(p=>({id:p.id,name:p.name})),lastProject:prefs.lastProject||'',exportedAt:new Date().toISOString()},null,2),'application/json')};
+function enqueue(kind,id,name=''){
+  const st=bookState();if(!st)return;
+  const x=event(kind,id,name);if(!goodEvent(x)){say('此專案設定不符合雲端格式，已保留於本機。',false);return}
+  // Consecutive identical pending events are not needed; retain earlier events for idempotence.
+  const last=st.pending.at(-1);if(last&&last.kind===x.kind&&last.id===x.id&&last.name===x.name)return;
+  st.pending.push(x);stash();cloudGood=false;refreshCloudUI();scheduleCloud();
+}
+function scheduleCloud(){
+  if(!bookId()||!bookState()?.approved||!tokenUsable(cloudToken)||cloudBusy||cloudTimer)return;
+  cloudTimer=setTimeout(()=>{cloudTimer=0;if(!tokenUsable(cloudToken)||!bookState()?.pending.length)return;if(curOp){scheduleCloud();return}startSync(false)},900);
+}
+function apiBase(id){return 'https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(id)}
+function cloudReq(id,t,suffix='',body,method='GET'){
+  return fetchJ(apiBase(id)+suffix,{method,headers:{Authorization:'Bearer '+t,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
+}
+async function getMeta(id,t){
+  const j=await cloudReq(id,t,'?fields=spreadsheetId,properties(title),sheets(properties(sheetId,title,sheetType))');
+  if(j.spreadsheetId!==id||!Array.isArray(j.sheets))throw Error('無法核對雲端試算表身分。');
+  for(const sh of j.sheets)if(names.includes(sh.properties?.title)&&sh.properties.sheetType&&sh.properties.sheetType!=='GRID')throw Error('雲端工作表不是一般試算表格式：'+sh.properties.title);
+  return j
+}
+async function getTables(id,t,which=names){
+  if(!which.length)return {};
+  const qs=which.map(n=>'ranges='+encodeURIComponent("'"+n+"'")).join('&');
+  const j=await cloudReq(id,t,'/values:batchGet?'+qs+'&majorDimension=ROWS&valueRenderOption=UNFORMATTED_VALUE');
+  if(j.spreadsheetId!==id||!Array.isArray(j.valueRanges)||j.valueRanges.length!==which.length)throw Error('雲端工作表回傳不完整。');
+  const out={};which.forEach((n,i)=>{out[n]=j.valueRanges[i].values||[];if(!Array.isArray(out[n]))throw Error('雲端工作表格式異常：'+n)});return out
+}
+function headerOK(name,rows,allowEmpty=false){
+  const nonempty=rows.filter(r=>Array.isArray(r)&&r.some(v=>v!==''&&v!=null));
+  if(!nonempty.length){if(allowEmpty)return false;throw Error(name+' 缺少標題。')}
+  if(JSON.stringify(rows[0])!==JSON.stringify(TAB[name]))throw Error(name+' 標題不相容；已停止同步，沒有覆蓋現有資料。');
+  return true
+}
+function checkData(name,rows){
+  headerOK(name,rows);const seen=new Map();
+  for(const r of rows.slice(1)){
+    if(!Array.isArray(r)||r.every(v=>v===''||v==null))continue;
+    const eventId=r[0];if(!validEvent(eventId))throw Error(name+' 含有不合法的事件 ID，請人工確認。');
+    if(name==='GM_Settings'){
+      if(r.length!==4||r[1]!=='lastProject'||!(r[2]===''||validId(r[2]))||!validTime(r[3]))throw Error(name+' 含有不合法設定，請勿覆蓋。');
+    }else{
+      const allow=name==='GM_History'?['upsert','remove','select']:['upsert','remove'];
+      if(r.length!==5||!allow.includes(r[1])||!(r[1]==='select'&&r[2]===''||validId(r[2]))||typeof r[3]!=='string'||r[3].length>240||(r[1]==='upsert'&&!validName(r[3]))||!validTime(r[4]))throw Error(name+' 含有不合法專案紀錄，請勿覆蓋。');
+    }
+    if(seen.has(eventId)&&JSON.stringify(seen.get(eventId))!==JSON.stringify(r))throw Error(name+' 同一事件 ID 的內容不一致，已停止同步。');
+    if(!seen.has(eventId))seen.set(eventId,r);
+  }
+  return seen
+}
+function decode(tables){
+  const projects=checkData('GM_Projects',tables.GM_Projects),settings=checkData('GM_Settings',tables.GM_Settings),history=checkData('GM_History',tables.GM_History),state=new Map();
+  for(const r of projects.values())state.set(r[2],{id:r[2],name:r[3],removed:r[1]==='remove'});
+  let lastProject='',hasLast=false;for(const r of settings.values()){lastProject=r[2];hasLast=true}
+  return{projects,settings,history,state,lastProject,hasLast}
+}
+async function initializeRegistry(id,t){
+  if(data?.meta?.parentId===id)throw Error('不可使用目前 Apps Script 綁定的正式資料表。');
+  let meta=await getMeta(id,t),existing=names.filter(n=>meta.sheets.some(s=>s.properties?.title===n));
+  // Validate every existing dedicated tab before creating/writing anything.
+  const old=await getTables(id,t,existing);
+  for(const n of existing)if(headerOK(n,old[n],true))checkData(n,old[n]);
+  const missing=names.filter(n=>!existing.includes(n));
+  if(missing.length){
+    try{await cloudReq(id,t,':batchUpdate',{requests:missing.map(title=>({addSheet:{properties:{title,gridProperties:{frozenRowCount:1,columnCount:TAB[title].length+3}}}}))},'POST')}
+    catch(e){
+      // Never repeat an uncertain create; verify whether the requested tabs now exist.
+      meta=await getMeta(id,t);if(!missing.every(n=>meta.sheets.some(s=>s.properties?.title===n)))throw e
+    }
+    meta=await getMeta(id,t);if(!names.every(n=>meta.sheets.some(s=>s.properties?.title===n)))throw Error('工作表建立未確認；請重新同步。')
+  }
+  let tables=await getTables(id,t),empty=[];
+  for(const n of names){if(headerOK(n,tables[n],true))checkData(n,tables[n]);else empty.push(n)}
+  if(empty.length){
+    await cloudReq(id,t,'/values:batchUpdate',{valueInputOption:'RAW',data:empty.map(n=>({range:"'"+n+"'!A1",majorDimension:'ROWS',values:[TAB[n]]}))},'POST');
+    tables=await getTables(id,t);
+  }
+  return decode(tables)
+}
+function stageMigration(remote,st){
+  const queued=new Set(st.pending.filter(x=>x.kind!=='select').map(x=>x.id));
+  for(const p of prefs.projects)if(validId(p.id)&&validName(p.name)&&!remote.state.has(p.id)&&!queued.has(p.id)){
+    st.pending.push(event('upsert',p.id,p.name));queued.add(p.id)
+  }
+  if(!remote.hasLast&&!st.pending.some(x=>x.kind==='select')&&validId(prefs.lastProject)&&prefs.projects.some(p=>p.id===prefs.lastProject)){
+    st.pending.push(event('select',prefs.lastProject,prefs.projects.find(p=>p.id===prefs.lastProject)?.name||''));
+  }
+  if(!stash())throw Error('無法保存待同步事件，為避免不確定重送，已停止雲端寫入。');
+}
+function projectRow(x){return[x.eventId,x.kind,x.id,x.name,x.at]}
+function settingRow(x){return[x.eventId,'lastProject',x.id,x.at]}
+function sameEvent(known,row){if(!known)return false;if(JSON.stringify(known)!==JSON.stringify(row))throw Error('雲端事件 ID 衝突，已停止寫入。');return true}
+function missingRows(batch,remote){
+  const pr=[],se=[],hi=[];
+  for(const x of batch){
+    const row=projectRow(x);
+    if(x.kind==='select'){const r=settingRow(x);if(!sameEvent(remote.settings.get(x.eventId),r))se.push(r)}
+    else if(!sameEvent(remote.projects.get(x.eventId),row))pr.push(row);
+    if(!sameEvent(remote.history.get(x.eventId),row))hi.push(row);
+  }return{GM_Projects:pr,GM_Settings:se,GM_History:hi}
+}
+async function appendRows(id,t,tab,rows){
+  if(!rows.length)return;
+  const end=String.fromCharCode(64+TAB[tab].length),range="'"+tab+"'!A:"+end;
+  await cloudReq(id,t,'/values/'+encodeURIComponent(range)+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',{majorDimension:'ROWS',values:rows},'POST');
+}
+function restoreLocal(remote){
+  const unknown=prefs.projects.filter(p=>!validId(p.id)||!validName(p.name));
+  const active=[...remote.state.values()].filter(p=>!p.removed).map(p=>({id:p.id,name:p.name}));
+  const at=new Set(active.map(p=>p.id));prefs.projects=[...active,...unknown.filter(p=>!at.has(p.id))];
+  const picked=remote.lastProject&&at.has(remote.lastProject)?remote.lastProject:active[0]?.id||'';
+  prefs.lastProject=picked;
+  // Do not switch the actual loaded project or wipe pending source-code edits.
+  if(!data){
+    E('sid').value=picked;
+    E('pname').value=prefs.projects.find(p=>p.id===picked)?.name||'';
+  }else{
+    const id=E('sid').value.trim(),p=prefs.projects.find(x=>x.id===id);if(p)E('pname').value=p.name;
+  }
+  persist();listProjects();renderOverview();
+}
+async function runSync(id,t){
+  if(id!==bookId())throw Error('資料庫已切換，未同步。');
+  const st=bookState(id);
+  if(!st.approved){
+    const meta=await getMeta(id,t);
+    if(!confirm('首次連接雲端專案庫\n試算表：'+(meta.properties?.title||'未命名')+'\nID：'+id+'\n\n將建立專用工作表並同步本機專案名稱、Script ID 與上次選擇，不會上傳原始碼或其他資料。確認這是你的私人管理試算表？'))throw Error('已取消首次雲端同步，未寫入試算表');
+    st.approved=true;if(!stash())throw Error('無法保存資料庫確認，已停止雲端寫入。');
+  }
+  let remote=await initializeRegistry(id,t);
+  stageMigration(remote,st);
+  const batch=st.pending.slice(),rows=missingRows(batch,remote);
+  // Append only to designated tabs. Never retry writes blindly.
+  for(const n of names)if(rows[n].length)await appendRows(id,t,n,rows[n]);
+  if(batch.length){
+    remote=decode(await getTables(id,t));
+    const remain=missingRows(batch,remote);
+    if(names.some(n=>remain[n].length))throw Error('雲端寫入尚未核對完成；保留待同步紀錄，請再次同步。');
+    const done=new Set(batch.map(x=>x.eventId));st.pending=st.pending.filter(x=>!done.has(x.eventId))
+  }
+  st.lastSync=new Date().toISOString();stash();restoreLocal(remote);
+  say('同步完成｜'+[...remote.state.values()].filter(p=>!p.removed).length+' 個雲端專案'+(batch.length?'，已核對 '+batch.length+' 筆變更':''),true)
+}
+function startSync(user){
+  if(curOp||cloudBusy)return;
+  const id=bookId();if(!id){E('g28Details').open=true;E('g28Registry').focus();return}
+  if(!user&&!tokenUsable(cloudToken))return;
+  if(data?.meta?.parentId===id){say('不可使用目前 Apps Script 綁定的正式資料表。',false);return}
+  const op=beginOp(AUTH_WAIT_MS,()=>{cloudBusy=false;say('雲端授權逾時；請按同步專案重試。',false)});if(!op)return;
+  cloudBusy=true;say('正在連接雲端專案庫…',false);
+  const fail=m=>{cloudBusy=false;endOp(op);say('同步未完成：'+m+'；本機與未同步紀錄保留。',false)};
+  const go=async t=>{if(op!==curOp)return;clearTimeout(opTimer);cloudToken=t;try{await runSync(id,t)}catch(e){say('同步未完成：'+e.message+'；請重新同步核對，本機紀錄保留。',false)}finally{cloudBusy=false;endOp(op);refreshCloudUI()}};
+  if(tokenUsable(cloudToken))go(cloudToken);else askToken(CLOUD_SCOPE,op,go,fail);
+}
+E('g28Sync').onclick=()=>startSync(true);
+const priorInvalid=onOAuthInvalidated;
+onOAuthInvalidated=(t,all=false)=>{priorInvalid(t,all);if(cloudToken&&(all||cloudToken===t)){cloudToken='';cloudGood=false;say('Google 雲端授權已過期／中斷；請按同步專案重新連接。',false)}};
+onProjectRegistryChange=(kind,id,name)=>enqueue(kind,id,name);
+canRemoveProjectFromRegistry=(id)=>!bookId()||confirm('從本機與雲端專案清單移除？不會刪除 Google Apps Script 或試算表資料。');
+const oldUi=ui;ui=function(){oldUi();refreshCloudUI()};
+refreshCloudUI();
+})();
+
+</script>
 </body></html>
